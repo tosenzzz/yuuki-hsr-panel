@@ -362,7 +362,8 @@ async function openDetail(x) {
     if (!cmd) { body.querySelector('#formBox').innerHTML = `Không tìm thấy lệnh phù hợp trong bộ lệnh của server. <button class="ghost sm" id="raw">Dùng /give ${x.id}</button>`; body.querySelector('#raw').onclick = () => enqueue(`/give ${x.id}`, g); return; }
     const box = body.querySelector('#formBox'); box.className = '';
     box.insertAdjacentHTML('beforebegin', `<div class="dim" style="margin-bottom:8px">${esc(cmd.label || '')}${cmd.warning ? `<br><span class="warn">⚠ ${esc(cmd.warning)}</span>` : ''}</div>`);
-    await buildForm(box, cmd, { listType: LIST_PARAM[cat], entity: x, game: g });
+    // Vũ khí / Vật phẩm: số lượng mặc định 1 (file lệnh Genshin để sẵn 100)
+    await buildForm(box, cmd, { listType: LIST_PARAM[cat], entity: cat === 'weapon' || cat === 'item' ? { ...x, _qty: 1 } : x, game: g });
   } catch (e) { body.querySelector('#formBox').innerHTML = `<span class="err">Lỗi tải lệnh: ${esc(e.message)}</span>`; }
 }
 
