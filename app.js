@@ -1,4 +1,4 @@
-import { GAMES, T, ELEMENT, ELEMENT_COLOR, WEAPON_TYPE, RELIC_SLOT, MONSTER_TYPE, CATS, ITEM_GROUPS, isJunk, LIST_PARAM, GI_RELIC } from './data.js';
+import { GAMES, T, ELEMENT, ELEMENT_COLOR, WEAPON_TYPE, RELIC_SLOT, MONSTER_TYPE, CATS, ITEM_GROUPS, isJunk, LIST_PARAM, GI_RELIC, isStella } from './data.js';
 import { RELIC_SETS } from './relic_sets.js';
 
 const API = 'https://api.yuuki.me';
@@ -393,7 +393,9 @@ async function genshinAvatar(body, x, cmds) {
   const box = body.querySelector('#formBox'); box.className = '';
   const card = await genshinCard(x);
   const items = await getData(1, T.ITEM);
-  const stella = card && items.find(i => /Stella Fortuna/i.test(i.name) && i.name.startsWith(x.name + "'s"));
+  // thẻ 1xxx → Stella 11xx, thẻ 4xxx → Stella 5xxx (đúng cả Traveler 1005/1007 → 1105/1107)
+  const stellaId = card && (card.id < 2000 ? card.id + 100 : card.id + 1000);
+  const stella = card && items.find(i => i.id === stellaId && isStella(i));
   const cmd = pickCommand(cmds, 'item');
   if (!card || !cmd) { box.innerHTML = `<span class="warn">Không tìm thấy item thẻ của nhân vật này.</span>`; return; }
   box.insertAdjacentHTML('beforebegin', `<div class="dim" style="margin-bottom:8px">Thêm nhân vật = give item thẻ <b>${esc(card.name)}</b> (ID <code>${card.id}</code>), không phải ID nhân vật <code>${x.id}</code>.</div>`);
