@@ -213,7 +213,7 @@ async function buildForm(root, cmd, ctx) {
         h += `<div class="field">${lbl}<select data-i="${i}">${Object.entries(p.data || {}).map(([k, t]) => `<option value="${esc(k)}" ${k === d ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>`; break;
       }
       case 'range': {
-        vals[i] = String(p.value ?? p.min ?? '');
+        vals[i] = String(ctx.entity?._qty && p.format === 's-x' ? ctx.entity._qty : (p.value ?? p.min ?? ''));
         h += `<div class="field">${lbl}<div class="range"><input type="range" data-i="${i}" min="${p.min}" max="${p.max}" value="${esc(vals[i])}"><input type="number" data-i="${i}" min="${p.min}" max="${p.max}" value="${esc(vals[i])}" inputmode="numeric"></div></div>`; break;
       }
       case 'textoff': vals[i] = p.value || ''; h += `<div class="dim">${esc(p.label)}: <code>${esc(p.value)}</code></div>`; break;
@@ -285,17 +285,49 @@ async function openDetail(x) {
   body.querySelector('#btnCopyId').onclick = () => copy(String(x.id));
   try {
     const cmds = await getCommands(g);
+    if (g === 1 && cat === 'avatar') return genshinAvatar(body, x, cmds);
     const cmd = pickCommand(cmds, cat);
     if (!cmd) { body.querySelector('#formBox').innerHTML = `Không tìm thấy lệnh phù hợp trong bộ lệnh của server. <button class="ghost sm" id="raw">Dùng /give ${x.id}</button>`; body.querySelector('#raw').onclick = () => enqueue(`/give ${x.id}`, g); return; }
     const box = body.querySelector('#formBox'); box.className = '';
     box.insertAdjacentHTML('beforebegin', `<div class="dim" style="margin-bottom:8px">${esc(cmd.label || '')}${cmd.warning ? `<br><span class="warn">⚠ ${esc(cmd.warning)}</span>` : ''}</div>`);
     await buildForm(box, cmd, { listType: LIST_PARAM[cat], entity: x, game: g });
-    if (g === 1 && cat === 'avatar') {
-      box.insertAdjacentHTML('beforeend', `<div class="hint"><b>Lưu ý:</b> một số server Genshin (vd. server của bạn) không cho <code>/give</code> từng nhân vật và trả lời
-        "is an avatar id — use /giveall avatar". Khi đó dùng lệnh dưới để nhận <b>toàn bộ</b> nhân vật, rồi chỉnh cấp/cung mệnh ở tab <b>Lệnh khác</b>.
-        <div class="row" style="margin-top:8px"><button class="sm" data-quick="/giveall avatar">Gửi /giveall avatar</button></div></div>`);
-    }
   } catch (e) { body.querySelector('#formBox').innerHTML = `<span class="err">Lỗi tải lệnh: ${esc(e.message)}</span>`; }
+}
+
+// Genshin: server thêm nhân vật qua item THẺ nhân vật (vd. Ayaka 10000002 → item 1002),
+// /give <ID nhân vật> bị từ chối ("is an avatar id"). Map qua icon UI_AvatarIcon_X(.png ↔ _Card.png).
+async function genshinCard(av) {
+  const items = await getData(1, T.ITEM);
+  const k = (av.icon || '').match(/UI_AvatarIcon_(.+)\.png/)?.[1];
+  const byIcon = k && items.find(i => (i.icon || '').endsWith(`UI_AvatarIcon_${k}_Card.png`));
+  if (byIcon) return byIcon;
+  const n = av.id - 10000000, id = n < 100 ? 1000 + n : 4000 + n;
+  return items.find(i => i.id === id) || null;
+}
+async function genshinAvatar(body, x, cmds) {
+  const box = body.querySelector('#formBox'); box.className = '';
+  const card = await genshinCard(x);
+  const items = await getData(1, T.ITEM);
+  const stella = card && items.find(i => /Stella Fortuna/i.test(i.name) && i.name.startsWith(x.name + "'s"));
+  const cmd = pickCommand(cmds, 'item');
+  if (!card || !cmd) { box.innerHTML = `<span class="warn">Không tìm thấy item thẻ của nhân vật này.</span>`; return; }
+  box.insertAdjacentHTML('beforebegin', `<div class="dim" style="margin-bottom:8px">Thêm nhân vật = give item thẻ <b>${esc(card.name)}</b> (ID <code>${card.id}</code>), không phải ID nhân vật <code>${x.id}</code>.</div>`);
+  await buildForm(box, cmd, { listType: LIST_PARAM.item, entity: { ...card, _qty: 1 }, game: 1 });
+  if (stella) box.insertAdjacentHTML('beforeend', `<h4>Cung mệnh</h4><div class="row"><span class="dim" style="flex:1">${esc(stella.name)} (ID <code>${stella.id}</code>)</span>
+    ${[1, 6].map(n => `<button class="sm ghost" data-quick="${esc(composeQuick(cmd, stella.id, n))}">+${n}</button>`).join('')}</div>`);
+}
+function composeQuick(cmd, id, qty) {
+  let s = cmd.value, bound = false;
+  cmd.params.forEach(p => {
+    let v;
+    if (p.type === 'itemList' && !bound) { bound = true; v = String(id); }
+    else if (p.type === 'select') v = selectDefault(p);
+    else if (/s-x/.test(p.format) || /quantity|amount|number/i.test(p.label || '')) v = String(qty);
+    else if (p.type === 'range') v = String(p.value ?? '');
+    else v = p.value ?? '';
+    if (v !== '') s += fmt(p, v);
+  });
+  return s;
 }
 
 // ============ tab "Lệnh khác" ============
