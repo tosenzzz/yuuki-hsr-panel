@@ -1,4 +1,5 @@
 import { GAMES, T, ELEMENT, ELEMENT_COLOR, WEAPON_TYPE, RELIC_SLOT, MONSTER_TYPE, CATS, ITEM_GROUPS, isJunk, LIST_PARAM, GI_RELIC } from './data.js';
+import { RELIC_SETS } from './relic_sets.js';
 
 const API = 'https://api.yuuki.me';
 const BOOK = `${API}/book`;
@@ -113,10 +114,39 @@ function prepare(d, cat) {
       const k = `${x.name}|${x.starType}|${x.equipType}`, o = m.get(k);
       if (!o || (x.appendPropNum ?? 0) > (o.appendPropNum ?? 0)) m.set(k, x);
     }
-    return [...m.values()].map(x => ({ ...x, _junk: isJunk(x) }));
+    return [...m.values()].map(x => ({ ...x, _junk: isJunk(x), _set: setOf(x) }));
   }
   return d.map(x => ({ ...x, _junk: isJunk(x) }));
 }
+// ============ bộ thánh di vật (Genshin) ============
+// set id nằm trong icon: Genshin UI_RelicIcon_<setId>_<slot>, Star Rail IconRelic_<setId>_<slot>
+const SETS = () => RELIC_SETS[state.game] || {};
+const setOf = x => { const k = (x.icon || '').match(/(?:UI_RelicIcon|IconRelic)_(\d+)_/)?.[1]; return k && SETS()[k] ? k : '0'; };
+const setName = k => k === '0' ? 'Khác (không rõ bộ)' : SETS()[k][state.lang === 'VI' ? 'vi' : 'en'];
+const bonusHtml = k => SETS()[k] ? `<div class="setbonus">${SETS()[k].bonus.map(b =>
+  `<div><b>${b.n} món</b> ${esc(state.lang === 'VI' ? b.vi : b.en)}</div>`).join('')}</div>` : '';
+const useSets = () => state.cat === 'relic';
+function renderSets(q) {
+  const f = F(), by = new Map();
+  for (const x of raw) {
+    if (!f.junk && x._junk) continue;
+    if (f.slot != null && String(x.equipType) !== String(f.slot)) continue;
+    if (f.star != null && String(x.starType) !== String(f.star)) continue;
+    (by.get(x._set) || by.set(x._set, []).get(x._set)).push(x);
+  }
+  const sets = [...by.entries()].filter(([k]) => !q || norm(setName(k)).includes(q) || norm(SETS()[k]?.en || '').includes(q))
+    .sort(([a], [b]) => (a === '0') - (b === '0') || (SETS()[b]?.sort ?? 0) - (SETS()[a]?.sort ?? 0));
+  $('count').textContent = `${sets.length} bộ`;
+  $('grid').innerHTML = sets.length ? sets.map(([k, xs]) => {
+    const top = Math.max(...xs.map(x => x.starType || 0));
+    const ic = xs.filter(x => x.starType === top).sort((a, b) => a.equipType - b.equipType)[0];
+    const S = SETS()[k], st = S?.stars;
+    return `<div class="card set s${top}" data-set="${k}">${icon(ic)}<div class="nm">${esc(setName(k))}</div>
+      <div class="meta">${S?.planar ? 'Trang sức Vị Diện · ' : ''}${st ? `${Math.min(...st)}–${Math.max(...st)}★` : ''} · ${xs.length} món</div>
+      ${SETS()[k] ? `<div class="sb">${SETS()[k].bonus.map(b => `<div><b>${b.n}</b> ${esc(state.lang === 'VI' ? b.vi : b.en)}</div>`).join('')}</div>` : ''}</div>`;
+  }).join('') : '<div class="empty">Không có kết quả</div>';
+}
+
 function chipRow(label, key, opts) {
   if (opts.length < 2) return '';
   const cur = F()[key];
@@ -138,12 +168,21 @@ function renderFilters() {
     h += chipRow(g === 1 ? 'Vũ khí' : 'Vận mệnh', 'wt', present('weaponType').filter(v => WEAPON_TYPE[g][v]).map(v => [v, WEAPON_TYPE[g][v]]));
   }
   if (cat === 'weapon') h += chipRow(g === 1 ? 'Loại' : 'Vận mệnh', 'wt', present('weaponType').filter(v => WEAPON_TYPE[g][v]).map(v => [v, WEAPON_TYPE[g][v]]));
+  if (cat === 'relic') {
+    const ks = [...new Set(raw.map(x => x._set))].sort((a, b) => setName(a).localeCompare(setName(b)));
+    h += `<div class="frow"><span class="lbl">Bộ</span><select id="setSel"><option value="">— Xem theo bộ —</option><option value="*" ${F().set === '*' ? 'selected' : ''}>Tất cả món (không gộp)</option>${ks.map(k => `<option value="${k}" ${F().set === k ? 'selected' : ''}>${esc(setName(k))}</option>`).join('')}</select></div>`;
+  }
   if (cat === 'relic') h += chipRow('Vị trí', 'slot', present('equipType').filter(v => RELIC_SLOT[g][v]).map(v => [v, RELIC_SLOT[g][v]]));
   if (cat === 'monster' && g === 1) h += chipRow('Loại', 'mt', present('typeMonster').filter(v => MONSTER_TYPE[v]).map(v => [v, MONSTER_TYPE[v]]));
   if (cat !== 'monster') h += chipRow('Độ hiếm', 'star', starOpts);
   h += `<div class="frow"><span class="lbl"></span><div class="chips"><button class="chip ${F().junk ? 'on' : ''}" data-k="junk" data-v="${F().junk ? '' : '1'}">Hiện cả mục test/ẩn</button></div></div>`;
   $('filters').innerHTML = h;
 }
+$('filters').onchange = e => {
+  if (e.target.id !== 'setSel') return;
+  const f = F(); if (e.target.value) f.set = e.target.value; else delete f.set;
+  applyFilters();
+};
 $('filters').onclick = e => {
   const b = e.target.closest('.chip'); if (!b) return;
   const f = F(), k = b.dataset.k, v = b.dataset.v;
@@ -156,12 +195,15 @@ $('filters').onclick = e => {
 function applyFilters() {
   const f = F(), q = norm($('q').value.trim());
   const eq = (a, b) => b == null || String(a) === String(b);
+  // Genshin: chưa chọn bộ → lưới các bộ (tìm theo tên bộ); tìm bằng số ID thì vẫn ra từng món
+  if (useSets() && f.set == null && !/^\d+$/.test(q)) { state.list = []; state.shown = 0; return renderSets(q); }
+  const setF = useSets() && f.set !== '*' ? f.set : null;
   state.list = raw.filter(x => (f.junk || !x._junk) && eq(x._g, f.grp) && eq(x.elementType, f.elem) && eq(x.weaponType, f.wt) &&
-    eq(x.equipType, f.slot) && eq(x.typeMonster, f.mt) && eq(x.starType, f.star) &&
+    eq(x.equipType, f.slot) && eq(x.typeMonster, f.mt) && eq(x.starType, f.star) && eq(x._set, setF) &&
     (!q || String(x.id) === q || norm(x.name).includes(q)));
-  if (state.cat !== 'item' && state.cat !== 'monster') state.list.sort((a, b) => (b.starType || 0) - (a.starType || 0));
+  if (state.cat !== 'item' && state.cat !== 'monster') state.list.sort((a, b) => (b.starType || 0) - (a.starType || 0) || (setF ? a.equipType - b.equipType : 0));
   $('count').textContent = `${state.list.length} mục`;
-  state.shown = 0; $('grid').innerHTML = '';
+  state.shown = 0; $('grid').innerHTML = setF ? `<div class="sethead"><button class="ghost sm" id="setBack">← Các bộ</button><b>${esc(setName(setF))}</b>${bonusHtml(setF)}</div>` : '';
   if (!state.list.length) $('grid').innerHTML = '<div class="empty">Không có kết quả</div>';
   more();
 }
@@ -180,7 +222,12 @@ function more() {
   state.shown += part.length;
 }
 new IntersectionObserver(es => { if (es[0].isIntersecting) more(); }, { rootMargin: '600px' }).observe($('sentinel'));
-$('grid').onclick = e => { const c = e.target.closest('.card'); if (c) openDetail(state.list[+c.dataset.i]); };
+$('grid').onclick = e => {
+  if (e.target.id === 'setBack') { delete F().set; renderFilters(); return applyFilters(); }
+  const c = e.target.closest('.card'); if (!c) return;
+  if (c.dataset.set != null) { F().set = c.dataset.set; renderFilters(); applyFilters(); return window.scrollTo({ top: 0 }); }
+  openDetail(state.list[+c.dataset.i]);
+};
 
 // ============ ghép lệnh (theo đúng quy tắc trang gốc) ============
 const fmt = (p, v) => p.format.includes('blank') ? ` ${v}` : p.format.startsWith('s-') ? ` ${p.format.slice(2)}${v}` : ` ${p.format} ${v}`;
@@ -302,6 +349,7 @@ async function openDetail(x) {
   const body = openSheet(`<div class="detail-top">${icon(x)}<div><h3>${esc(x.name || '(không tên)')}</h3>
     <div>${stars(x.starType)} <span class="dim">${info.map(esc).join(' · ')}</span></div>
     <div class="dim">ID <code id="dId">${x.id}</code> <button class="ghost sm" id="btnCopyId">Copy ID</button></div></div></div>
+    ${cat === 'relic' && x._set && x._set !== '0' ? `<h4>Bộ: ${esc(setName(x._set))}</h4>${bonusHtml(x._set)}` : ''}
     ${x.desc || x.desc2 ? `<div class="desc">${esc(cleanText(x.desc || x.desc2))}</div>` : ''}
     <h4>Lệnh</h4><div id="formBox" class="dim">Đang tải cú pháp lệnh…</div>`);
   body.querySelector('#btnCopyId').onclick = () => copy(String(x.id));

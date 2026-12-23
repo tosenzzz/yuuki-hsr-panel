@@ -109,3 +109,11 @@ main { max-width: 1200px; margin: 0 auto; padding: 8px 10px; }
 .bm { display: inline-block; padding: 8px 12px; border: 1px dashed var(--acc); border-radius: 8px; text-decoration: none; font-weight: 600; }
 ol { padding-left: 20px; margin: 6px 0; } li { margin: 4px 0; }
 .hint { margin-top: 12px; padding: 10px; border: 1px solid #5a4a1f; background: #2a2414; border-radius: 10px; font-size: 13px; color: #e9dcb8; }
+/* bộ thánh di vật */
+#setSel { flex: 1; min-width: 0; }
+.card.set { justify-content: flex-start; }
+.card.set .sb { font-size: 11px; color: #c7cad4; text-align: left; line-height: 1.35; display: flex; flex-direction: column; gap: 3px; width: 100%; }
+.card.set .sb b, .setbonus b { color: #e6c27a; margin-right: 4px; }
+.sethead { grid-column: 1 / -1; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.setbonus { font-size: 13px; color: #c7cad4; white-space: pre-wrap; display: flex; flex-direction: column; gap: 6px; }
+.card.set .sb > div { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
