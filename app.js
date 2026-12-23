@@ -1,4 +1,4 @@
-import { GAMES, T, ELEMENT, ELEMENT_COLOR, WEAPON_TYPE, RELIC_SLOT, MONSTER_TYPE, CATS, ITEM_GROUPS, isJunk, LIST_PARAM } from './data.js';
+import { GAMES, T, ELEMENT, ELEMENT_COLOR, WEAPON_TYPE, RELIC_SLOT, MONSTER_TYPE, CATS, ITEM_GROUPS, isJunk, LIST_PARAM, GI_RELIC } from './data.js';
 
 const API = 'https://api.yuuki.me';
 const BOOK = `${API}/book`;
@@ -203,6 +203,9 @@ async function buildForm(root, cmd, ctx) {
   const vals = {}; const g = ctx.game;
   const needProps = cmd.params.some(p => p.type === 'propmainList' || p.type === 'propSub');
   const [mains, subs] = needProps ? await Promise.all([getData(g, T.RELIC_MAIN), getData(g, T.RELIC_SUB)]) : [[], []];
+  // Thánh di vật Genshin: chỉ cho chọn tổ hợp hợp lệ như game gốc (sai luật là UI Túi trong game bị kẹt)
+  const gi = g === 1 && ctx.listType === 'artifactList' && ctx.entity ? ctx.entity : null;
+  const star = gi?.starType;
   let boundList = false, h = '';
   cmd.params.forEach((p, i) => {
     const id = `p${i}`, lbl = `<label>${esc(p.label || p.type)}${p.required ? ' *' : ''}</label>`;
@@ -213,22 +216,24 @@ async function buildForm(root, cmd, ctx) {
         h += `<div class="field">${lbl}<select data-i="${i}">${Object.entries(p.data || {}).map(([k, t]) => `<option value="${esc(k)}" ${k === d ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>`; break;
       }
       case 'range': {
+        const max = gi && p.format === 's-lv' ? GI_RELIC.maxLv(star) : p.max;
         vals[i] = String(ctx.entity?._qty && p.format === 's-x' ? ctx.entity._qty : (p.value ?? p.min ?? ''));
-        h += `<div class="field">${lbl}<div class="range"><input type="range" data-i="${i}" min="${p.min}" max="${p.max}" value="${esc(vals[i])}"><input type="number" data-i="${i}" min="${p.min}" max="${p.max}" value="${esc(vals[i])}" inputmode="numeric"></div></div>`; break;
+        h += `<div class="field">${lbl}${max !== p.max ? ` <span class="dim">(tối đa ${max} với ${star}★)</span>` : ''}<div class="range"><input type="range" data-i="${i}" min="${p.min}" max="${max}" value="${esc(vals[i])}"><input type="number" data-i="${i}" data-max="${max}" min="${p.min}" max="${max}" value="${esc(vals[i])}" inputmode="numeric"></div></div>`; break;
       }
       case 'textoff': vals[i] = p.value || ''; h += `<div class="dim">${esc(p.label)}: <code>${esc(p.value)}</code></div>`; break;
       case 'propmainList': {
-        const list = mains.filter(m => ctx.entity?.main == null || m.grup === ctx.entity.main);
+        const list = mains.filter(m => (ctx.entity?.main == null || m.grup === ctx.entity.main) && (!gi || GI_RELIC.mainOk(gi.equipType, m)));
         vals[i] = list[0] ? String(list[0].id) : '';
-        h += `<div class="field">${lbl}<select data-i="${i}">${list.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></div>`; break;
+        h += `<div class="field">${lbl}<select data-i="${i}" data-main>${list.map(m => `<option value="${m.id}" data-key="${esc(GI_RELIC.statKey(m.name))}">${esc(m.name)}</option>`).join('')}</select></div>`; break;
       }
       case 'propSub': {
-        const list = subs.filter(s => ctx.entity?.sub == null || s.grup === ctx.entity.sub);
-        const n = ctx.entity?.appendPropNum || 4, step = p.format === 'blank-colon-step';
+        const list = gi ? subs.filter(s => s.grup === GI_RELIC.subGroup(star) && GI_RELIC.subOk(s))
+          : subs.filter(s => ctx.entity?.sub == null || s.grup === ctx.entity.sub);
+        const n = gi ? GI_RELIC.maxLines(star) : ctx.entity?.appendPropNum || 4, step = p.format === 'blank-colon-step';
         vals[i] = '';
-        h += `<div class="field">${lbl}<div class="dim" style="margin-bottom:4px">Chỉ số phụ · Số lần${step ? ' · Bậc (step)' : ''}</div>`;
+        h += `<div class="field">${lbl}<div class="dim" style="margin-bottom:4px">Chỉ số phụ · Số lần${step ? ' · Bậc (step)' : ''}${gi ? ` · tổng số lần tối đa ${GI_RELIC.maxRolls(star)} (${star}★)` : ''}</div>`;
         for (let k = 0; k < n; k++) h += `<div class="subslot ${step ? '' : 'nostep'}" data-sub="${i}" style="margin-top:6px">
-          <select data-s="id"><option value="">— trống —</option>${list.map(s => `<option value="${s.id}" data-step="${s.stats?.StepNum ?? 2}">${esc(s.name)}</option>`).join('')}</select>
+          <select data-s="id"><option value="">— trống —</option>${list.map(s => `<option value="${s.id}" data-key="${esc(GI_RELIC.statKey(s.name))}" data-step="${s.stats?.StepNum ?? 2}">${esc(s.name)}</option>`).join('')}</select>
           <input data-s="n" type="number" min="1" value="1" inputmode="numeric">${step ? `<input data-s="st" type="number" min="0" value="2" inputmode="numeric">` : ''}</div>`;
         h += `</div>`; break;
       }
@@ -240,6 +245,7 @@ async function buildForm(root, cmd, ctx) {
     }
   });
   root.innerHTML = `<div class="form">${h || '<div class="dim">Lệnh này không có tham số.</div>'}</div>
+    ${gi ? '<div class="err" id="relicWarn" hidden></div>' : ''}
     <div class="preview field"><label>Lệnh sẽ gửi (sửa được)</label><textarea id="cmdOut" rows="2" spellcheck="false" autocapitalize="off"></textarea></div>
     <div class="actions"><button class="ghost" id="btnCopyCmd">Copy</button><button id="btnSendCmd">Gửi Yuuki Bot</button></div>`;
   const out = root.querySelector('#cmdOut');
@@ -255,6 +261,21 @@ async function buildForm(root, cmd, ctx) {
     let s = cmd.value;
     cmd.params.forEach((p, i) => { const v = vals[i]; if (v != null && v !== '') s += fmt(p, v); });
     out.value = s;
+    if (gi) checkRelic();
+  };
+  // Chặn gửi món sai luật: dòng phụ trùng nhau / trùng chỉ số chính, quá tổng số lần, cấp vượt mức
+  const checkRelic = () => {
+    const errs = [], rows = [...root.querySelectorAll('[data-sub]')].filter(r => r.querySelector('[data-s=id]').value);
+    const keys = rows.map(r => r.querySelector('[data-s=id]').selectedOptions[0].dataset.key);
+    const mainKey = root.querySelector('[data-main]')?.selectedOptions[0]?.dataset.key;
+    if (new Set(keys).size !== keys.length) errs.push('Hai dòng phụ trùng chỉ số.');
+    if (mainKey && keys.includes(mainKey)) errs.push('Dòng phụ không được trùng chỉ số chính.');
+    const total = rows.reduce((a, r) => a + Math.max(1, +r.querySelector('[data-s=n]').value || 1), 0);
+    if (total > GI_RELIC.maxRolls(star)) errs.push(`Tổng số lần dòng phụ ${total} > ${GI_RELIC.maxRolls(star)}.`);
+    root.querySelectorAll('[data-max]').forEach(x => { if (+x.value > +x.dataset.max) errs.push(`Cấp tối đa ${x.dataset.max} với ${star}★.`); });
+    const w = root.querySelector('#relicWarn');
+    w.hidden = !errs.length; w.textContent = errs.join(' ');
+    root.querySelector('#btnSendCmd').disabled = errs.length > 0;
   };
   root.addEventListener('input', e => {
     const t = e.target;
@@ -266,6 +287,7 @@ async function buildForm(root, cmd, ctx) {
   root.querySelector('#btnCopyCmd').onclick = () => copy(out.value);
   root.querySelector('#btnSendCmd').onclick = () => enqueue(out.value, ctx.game);
   compose();
+  if (gi) checkRelic();
 }
 
 // ============ chi tiết 1 mục ============

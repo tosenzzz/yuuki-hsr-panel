@@ -94,3 +94,27 @@ export const isJunk = x => !x.name || /\(test\)|（test）|^test|测试/i.test(x
 
 // Loại param "danh sách" trong file lệnh → category tương ứng
 export const LIST_PARAM = { avatar: 'avatarList', weapon: 'weaponList', item: 'itemList', relic: 'artifactList', monster: 'monsterList' };
+
+// Luật thánh di vật Genshin như game gốc. Món tạo sai luật (chỉ số chính không hợp vị trí,
+// cấp vượt mức theo sao, dòng phụ lạ) làm UI client lỗi: bấm vào rồi nút Đóng của Túi bị kẹt.
+const statKey = name => { const s = name.split(' (')[0]; return /\(\+/.test(name) ? `${s}+` : `${s}%`; };
+const GI_MAIN_OK = {
+  1: k => k === 'HP+',
+  2: k => k === 'ATK+',
+  3: k => ['HP%', 'ATK%', 'DEF%', 'Energy Recharge%', 'Elemental Mastery+'].includes(k),
+  4: k => ['HP%', 'ATK%', 'DEF%', 'Elemental Mastery+'].includes(k) || / DMG Bonus%$/.test(k),
+  5: k => ['HP%', 'ATK%', 'DEF%', 'CRIT Rate%', 'CRIT DMG%', 'Healing Bonus%', 'Elemental Mastery+'].includes(k),
+};
+const GI_SUB_OK = ['HP+', 'HP%', 'ATK+', 'ATK%', 'DEF+', 'DEF%', 'Energy Recharge%', 'Elemental Mastery+', 'CRIT Rate%', 'CRIT DMG%'];
+const GI_MAX_LV = { 1: 4, 2: 4, 3: 12, 4: 16, 5: 20 };
+const GI_MAX_INIT = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 4 };
+export const GI_RELIC = {
+  statKey,
+  mainOk: (slot, m) => (GI_MAIN_OK[slot] || (() => true))(statKey(m.name)),
+  subOk: s => GI_SUB_OK.includes(statKey(s.name)),
+  subGroup: star => (star || 5) * 100 + 1,   // bảng dòng phụ chuẩn theo sao (101…501)
+  maxLv: star => GI_MAX_LV[star] ?? 20,
+  // tổng lượt dòng phụ = số dòng ban đầu tối đa + số lần nâng (mỗi 4 cấp)
+  maxRolls: star => (GI_MAX_INIT[star] ?? 4) + Math.floor((GI_MAX_LV[star] ?? 20) / 4),
+  maxLines: star => Math.min(4, (GI_MAX_INIT[star] ?? 4) + Math.floor((GI_MAX_LV[star] ?? 20) / 4)),
+};
