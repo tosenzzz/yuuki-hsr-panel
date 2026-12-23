@@ -108,3 +108,4 @@ main { max-width: 1200px; margin: 0 auto; padding: 8px 10px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .bm { display: inline-block; padding: 8px 12px; border: 1px dashed var(--acc); border-radius: 8px; text-decoration: none; font-weight: 600; }
 ol { padding-left: 20px; margin: 6px 0; } li { margin: 4px 0; }
+.hint { margin-top: 12px; padding: 10px; border: 1px solid #5a4a1f; background: #2a2414; border-radius: 10px; font-size: 13px; color: #e9dcb8; }

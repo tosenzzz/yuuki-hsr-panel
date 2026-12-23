@@ -62,7 +62,8 @@ function openSheet(html, onClose) {
   return $('sheetBody');
 }
 function closeSheet() { $('sheet').hidden = true; $('sheetBg').hidden = true; document.body.style.overflow = ''; const f = sheetOnClose; sheetOnClose = null; f && f(); }
-$('sheetClose').onclick = closeSheet; $('sheetBg').onclick = closeSheet;
+$('sheetClose').onclick = closeSheet;
+$('sheetBody').addEventListener('click', e => { const b = e.target.closest('[data-quick]'); if (b) enqueue(b.dataset.quick, state.game); }); $('sheetBg').onclick = closeSheet;
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheet').hidden) closeSheet(); });
 
 const stars = n => n ? `<span class="stars">${'★'.repeat(Math.min(n, 5))}</span>` : '';
@@ -289,6 +290,11 @@ async function openDetail(x) {
     const box = body.querySelector('#formBox'); box.className = '';
     box.insertAdjacentHTML('beforebegin', `<div class="dim" style="margin-bottom:8px">${esc(cmd.label || '')}${cmd.warning ? `<br><span class="warn">⚠ ${esc(cmd.warning)}</span>` : ''}</div>`);
     await buildForm(box, cmd, { listType: LIST_PARAM[cat], entity: x, game: g });
+    if (g === 1 && cat === 'avatar') {
+      box.insertAdjacentHTML('beforeend', `<div class="hint"><b>Lưu ý:</b> một số server Genshin (vd. server của bạn) không cho <code>/give</code> từng nhân vật và trả lời
+        "is an avatar id — use /giveall avatar". Khi đó dùng lệnh dưới để nhận <b>toàn bộ</b> nhân vật, rồi chỉnh cấp/cung mệnh ở tab <b>Lệnh khác</b>.
+        <div class="row" style="margin-top:8px"><button class="sm" data-quick="/giveall avatar">Gửi /giveall avatar</button></div></div>`);
+    }
   } catch (e) { body.querySelector('#formBox').innerHTML = `<span class="err">Lỗi tải lệnh: ${esc(e.message)}</span>`; }
 }
 
@@ -453,7 +459,9 @@ function addLog(m) {
   if (box && !$('sheet').hidden) { box.insertAdjacentHTML('beforeend', logHtml(m)); box.lastElementChild.scrollIntoView({ block: 'nearest' }); }
   else if (!m.me) { state.unread++; $('logBadge').textContent = state.unread; $('logBadge').hidden = false; toast('🤖 ' + m.t, 3500); }
 }
-const logHtml = m => `<div class="msg ${m.me ? 'me' : ''} ${m.cls || ''}"><time>${new Date(m.ts).toLocaleTimeString('vi-VN')}</time>${m.sub ? `<span class="dim">${esc(m.sub)}</span>\n` : ''}${esc(m.t)}</div>`;
+const suggest = t => [...new Set([...String(t).matchAll(/\buse\s+(\/[a-z][\w-]*(?:\s+[a-z][\w-]*)?)/gi)].map(m => m[1]))];
+const logHtml = m => `<div class="msg ${m.me ? 'me' : ''} ${m.cls || ''}"><time>${new Date(m.ts).toLocaleTimeString('vi-VN')}</time>${m.sub ? `<span class="dim">${esc(m.sub)}</span>\n` : ''}${esc(m.t)}${
+  m.me ? '' : suggest(m.t).map(c => `<div style="margin-top:6px"><button class="sm" data-quick="${esc(c)}">Gửi ${esc(c)}</button></div>`).join('')}</div>`;
 $('btnLog').onclick = () => {
   state.unread = 0; $('logBadge').hidden = true;
   const body = openSheet(`<h3>Yuuki Bot</h3><div class="log" id="logBox">${state.log.map(logHtml).join('') || '<div class="dim">Chưa có lệnh nào.</div>'}</div>
