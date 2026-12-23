@@ -55,17 +55,28 @@ const r = (id, a, b) => id >= a && id <= b;
 
 // Nhóm vật phẩm: hàm match chạy theo thứ tự, nhóm đầu tiên khớp thắng.
 // hide = không hiện (trùng với tab Nhân vật).
+const K = id => Math.floor(id / 1000);
+const has = (...ids) => { const set = new Set(ids); return x => set.has(x.id); };
 export const ITEM_GROUPS = {
   1: [
     { id: 'hide', test: x => r(x.id, 1000, 4999) && !/Stella Fortuna/i.test(x.name) },
+    // Primogem, Mora, Genesis Crystal, Intertwined/Acquaint Fate, Masterless Starglitter/Stardust,
+    // Original/Fragile/Transient Resin, Crown of Insight, Adventure/Companionship EXP
+    { id: 'precious', label: 'Quý giá', test: has(201, 202, 203, 223, 224, 221, 222, 106, 107009, 107012, 104319, 102, 105) },
+    // sách EXP, đá đột phá, sách thiên phú, nguyên liệu boss thế giới/boss tuần
+    { id: 'char', label: 'Nâng cấp nhân vật', test: x => r(x.id, 104001, 104009) || [1041, 1042, 1043].includes(Math.floor(x.id / 100)) || K(x.id) === 113 },
+    // quặng tinh luyện + nguyên liệu bí cảnh vũ khí
+    { id: 'weapon', label: 'Nâng cấp vũ khí', test: x => r(x.id, 104010, 104019) || K(x.id) === 114 },
+    { id: 'relicup', label: 'Nâng cấp thánh di vật', test: x => K(x.id) === 105 },
+    { id: 'drop', label: 'Rơi từ quái (dùng chung)', test: x => K(x.id) === 112 },
     { id: 'cons', label: 'Cung mệnh', test: x => /Stella Fortuna/i.test(x.name) },
-    { id: 'currency', label: 'Tiền tệ & chung', test: x => x.id < 1000 || r(x.id, 107000, 107999) },
-    { id: 'upgrade', label: 'Nguyên liệu nâng cấp', test: x => [104, 105, 112, 113, 114].includes(Math.floor(x.id / 1000)) },
+    { id: 'local', label: 'Đặc sản (đột phá nhân vật)', test: x => x.materialType === 2 },
+    { id: 'explore', label: 'Thần đồng & chìa khoá', test: x => r(x.id, 107000, 107999) && /culus|Shrine|Key|Lumenspar|Agate|Feather|Wingdrop|Spirit Carp/i.test(x.name) },
+    { id: 'currency', label: 'Tiền sự kiện & điểm', test: x => x.id < 1000 || r(x.id, 107000, 107999) },
     { id: 'furniture', label: 'Nội thất Ấm Trần Ca', test: x => x.itemType === 4 || r(x.id, 350000, 399999) },
     { id: 'quest', label: 'Nhiệm vụ', test: x => x.materialType === 3 },
-    { id: 'local', label: 'Đặc sản & nguyên liệu', test: x => x.materialType === 2 },
-    { id: 'food', label: 'Món ăn & thuốc', test: x => x.materialType === 1 || [108, 111, 132].includes(Math.floor(x.id / 1000)) },
-    { id: 'recipe', label: 'Công thức & bản vẽ', test: x => [109, 221, 222].includes(Math.floor(x.id / 1000)) },
+    { id: 'food', label: 'Món ăn & thuốc', test: x => x.materialType === 1 || [108, 111, 132].includes(K(x.id)) },
+    { id: 'recipe', label: 'Công thức & bản vẽ', test: x => [109, 221, 222].includes(K(x.id)) },
     { id: 'gift', label: 'Gói quà & rương', test: x => r(x.id, 115000, 118999) },
     { id: 'gadget', label: 'Tiện ích', test: x => r(x.id, 220000, 220999) },
     { id: 'seed', label: 'Hạt giống', test: x => r(x.id, 130000, 130999) },
@@ -75,9 +86,20 @@ export const ITEM_GROUPS = {
   ],
   2: [
     { id: 'hide', test: x => r(x.id, 1000, 9999) },
-    { id: 'currency', label: 'Tiền tệ & chung', test: x => x.id < 1000 || r(x.id, 100000, 100999) },
+    // Stellar Jade, Credit, Oneiric Shard, Trailblaze Power/EXP, Immersifier, Star Rail Pass,
+    // Tracks of Destiny, Undying Embers/Starlight
+    { id: 'precious', label: 'Quý giá', test: has(1, 2, 3, 11, 12, 22, 33, 34, 101, 102, 241, 251, 252) },
+    // sách EXP, nguyên liệu Stagnant Shadow (đột phá), boss tuần (vết tích)
+    { id: 'char', label: 'Nâng cấp nhân vật', test: x => r(x.id, 211, 213) || r(x.id, 110400, 110699) },
+    // Aether (EXP nón), Superimposer
+    { id: 'weapon', label: 'Nâng cấp nón ánh sáng', test: x => r(x.id, 221, 229) || x.id === 271 || x.id === 283 },
+    // nguyên liệu Crimson Calyx theo Vận Mệnh: dùng cho cả vết tích lẫn nón
+    { id: 'path', label: 'Nguyên liệu Vận Mệnh (dùng chung)', test: x => r(x.id, 110100, 110399) },
+    { id: 'drop', label: 'Rơi từ quái (dùng chung)', test: x => r(x.id, 111000, 116999) },
+    { id: 'relicup', label: 'Nâng cấp di vật', test: x => r(x.id, 231, 239) },
     { id: 'eidolon', label: 'Eidolon', test: x => r(x.id, 10000, 19999) },
-    { id: 'upgrade', label: 'Nguyên liệu nâng cấp', test: x => r(x.id, 110000, 119999) || r(x.id, 180000, 183999) },
+    { id: 'currency', label: 'Tiền sự kiện & điểm', test: x => x.id < 1000 || r(x.id, 100000, 100999) },
+    { id: 'synth', label: 'Nguyên liệu chế tạo', test: x => r(x.id, 180000, 183999) },
     { id: 'relicitem', label: 'Rương di vật', test: x => r(x.id, 70000, 89999) },
     { id: 'consumable', label: 'Tiêu hao & công thức', test: x => r(x.id, 400000, 408999) || r(x.id, 150000, 150999) },
     { id: 'quest', label: 'Nhiệm vụ & sự kiện', test: x => r(x.id, 120000, 149999) },
