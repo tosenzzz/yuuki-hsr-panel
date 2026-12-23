@@ -117,3 +117,5 @@ ol { padding-left: 20px; margin: 6px 0; } li { margin: 4px 0; }
 .sethead { grid-column: 1 / -1; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .setbonus { font-size: 13px; color: #c7cad4; white-space: pre-wrap; display: flex; flex-direction: column; gap: 6px; }
 .card.set .sb > div { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.wstats { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; margin-top: 10px; }
+.wstats b { color: #e6c27a; }

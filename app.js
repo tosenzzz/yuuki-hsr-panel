@@ -349,10 +349,12 @@ async function openDetail(x) {
   const body = openSheet(`<div class="detail-top">${icon(x)}<div><h3>${esc(x.name || '(không tên)')}</h3>
     <div>${stars(x.starType)} <span class="dim">${info.map(esc).join(' · ')}</span></div>
     <div class="dim">ID <code id="dId">${x.id}</code> <button class="ghost sm" id="btnCopyId">Copy ID</button></div></div></div>
+    ${cat === 'weapon' ? '<div id="wInfo"></div>' : ''}
     ${cat === 'relic' && x._set && x._set !== '0' ? `<h4>Bộ: ${esc(setName(x._set))}</h4>${bonusHtml(x._set)}` : ''}
     ${x.desc || x.desc2 ? `<div class="desc">${esc(cleanText(x.desc || x.desc2))}</div>` : ''}
     <h4>Lệnh</h4><div id="formBox" class="dim">Đang tải cú pháp lệnh…</div>`);
   body.querySelector('#btnCopyId').onclick = () => copy(String(x.id));
+  if (cat === 'weapon') weaponInfo(body.querySelector('#wInfo'), g, x.id);
   try {
     const cmds = await getCommands(g);
     if (g === 1 && cat === 'avatar') return genshinAvatar(body, x, cmds);
@@ -362,6 +364,18 @@ async function openDetail(x) {
     box.insertAdjacentHTML('beforebegin', `<div class="dim" style="margin-bottom:8px">${esc(cmd.label || '')}${cmd.warning ? `<br><span class="warn">⚠ ${esc(cmd.warning)}</span>` : ''}</div>`);
     await buildForm(box, cmd, { listType: LIST_PARAM[cat], entity: x, game: g });
   } catch (e) { body.querySelector('#formBox').innerHTML = `<span class="err">Lỗi tải lệnh: ${esc(e.message)}</span>`; }
+}
+
+// Hiệu ứng vũ khí / Nón Ánh Sáng + chỉ số cấp tối đa (weapon_info.js ~360 KB, chỉ tải khi mở chi tiết vũ khí)
+let weaponData;
+async function weaponInfo(el, g, id) {
+  try {
+    weaponData ??= import('./weapon_info.js').then(m => m.WEAPON_INFO);
+    const w = (await weaponData)[g]?.[id]; if (!w) return;
+    const L = state.lang === 'VI' ? 'vi' : 'en', p = w[L] || w.en;
+    el.innerHTML = `${w.stats.length ? `<div class="wstats"><span class="dim">Lv${w.lv}</span>${w.stats.map(s => `<span>${esc(s[L] || s.en)} <b>${esc(s.v)}</b></span>`).join('')}</div>` : ''}
+      ${p ? `<h4>${esc(p.name)} <span class="dim">· ${g === 1 ? 'Tinh luyện R1–R5' : 'Chồng ấn S1–S5'}</span></h4><div class="setbonus">${esc(p.text)}</div>` : ''}`;
+  } catch {}
 }
 
 // Genshin: server thêm nhân vật qua item THẺ nhân vật (vd. Ayaka 10000002 → item 1002),
