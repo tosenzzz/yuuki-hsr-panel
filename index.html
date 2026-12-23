@@ -4,232 +4,44 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<title>Yuuki Bot – Test</title>
+<meta name="theme-color" content="#0f1117">
+<title>Yuuki Panel – Genshin & Star Rail</title>
+<link rel="stylesheet" href="style.css">
 <script src="https://cdn.socket.io/4.8.1/socket.io.min.js" crossorigin="anonymous"></script>
-<style>
-  :root { color-scheme: dark; --bg:#0f1117; --card:#1a1d27; --line:#2a2f3d; --fg:#e6e8ee; --dim:#8a90a2; --acc:#6c8cff; --ok:#3ecf8e; --err:#ff6b6b; }
-  * { box-sizing: border-box; }
-  body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--fg); padding:12px; padding-bottom:calc(12px + env(safe-area-inset-bottom)); }
-  main { max-width:720px; margin:0 auto; display:flex; flex-direction:column; gap:12px; }
-  h1 { font-size:18px; margin:4px 0; }
-  h2 { font-size:15px; margin:0 0 8px; color:var(--dim); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
-  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; }
-  button, input, textarea, select { font:inherit; color:inherit; }
-  button { background:var(--acc); border:0; border-radius:8px; padding:10px 14px; font-weight:600; cursor:pointer; min-height:42px; }
-  button.ghost { background:transparent; border:1px solid var(--line); }
-  button:disabled { opacity:.5; }
-  input, textarea, select { width:100%; background:#11131a; border:1px solid var(--line); border-radius:8px; padding:10px; min-height:42px; }
-  textarea { min-height:70px; resize:vertical; font-family:ui-monospace,Menlo,monospace; font-size:12px; }
-  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-  .row > input { flex:1 1 200px; }
-  .dim { color:var(--dim); font-size:13px; }
-  .ok { color:var(--ok); } .err { color:var(--err); }
-  .chars { display:flex; flex-direction:column; gap:6px; }
-  .char { display:flex; gap:10px; align-items:center; padding:10px; border:1px solid var(--line); border-radius:10px; cursor:pointer; }
-  .char.sel { border-color:var(--acc); background:#1f2540; }
-  .char b { display:block; }
-  .chips { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
-  .chips button { padding:6px 10px; min-height:34px; font-size:13px; font-weight:500; background:#262b3a; }
-  #log { display:flex; flex-direction:column; gap:6px; max-height:45vh; overflow:auto; font-size:13px; }
-  .msg { padding:8px 10px; border-radius:8px; background:#11131a; white-space:pre-wrap; word-break:break-word; }
-  .msg.me { background:#1f2540; align-self:flex-end; max-width:90%; }
-  .msg time { color:var(--dim); font-size:11px; margin-right:6px; }
-  code { background:#11131a; padding:1px 5px; border-radius:4px; font-size:12px; word-break:break-all; }
-  ol { margin:6px 0; padding-left:20px; } li { margin:4px 0; }
-  .bm { display:inline-block; padding:8px 12px; border:1px dashed var(--acc); border-radius:8px; color:var(--acc); text-decoration:none; font-weight:600; }
-</style>
 </head>
 <body>
+<header id="top">
+  <div class="bar">
+    <div class="games" id="games" role="tablist">
+      <button data-game="1">Genshin</button>
+      <button data-game="2">Star Rail</button>
+    </div>
+    <button class="acct" id="btnAcct"><span class="dot" id="sockDot"></span><span id="acctLabel">Đăng nhập</span></button>
+  </div>
+  <nav class="cats" id="cats"></nav>
+  <div class="tools" id="tools">
+    <input id="q" type="search" placeholder="Tìm tên hoặc ID…" autocomplete="off" spellcheck="false" enterkeyhint="search">
+    <button class="ghost sm" id="btnLang" title="Ngôn ngữ dữ liệu">EN</button>
+  </div>
+  <div class="filters" id="filters"></div>
+</header>
+
 <main>
-  <h1>🤖 Yuuki Bot – trang test</h1>
-
-  <section id="secKey">
-    <h2>1 · Session</h2>
-    <div id="keyInfo" class="dim">Chưa có session.</div>
-    <details id="keyPaste" style="margin-top:8px">
-      <summary class="dim">Dán thủ công (cookie <code>yuukips_user</code> hoặc sessionKey)</summary>
-      <textarea id="keyInput" placeholder='{"uid":...,"sessionKey":"..."}  hoặc  chỉ sessionKey'></textarea>
-      <div class="row" style="margin-top:6px"><button id="btnSaveKey">Lưu</button></div>
-    </details>
-    <div class="row" style="margin-top:8px"><button class="ghost" id="btnForget">Xoá session khỏi máy này</button></div>
-  </section>
-
-  <section>
-    <h2>2 · Nhân vật</h2>
-    <div class="row"><button id="btnLoad">Tải danh sách nhân vật</button><span id="loadStatus" class="dim"></span></div>
-    <div id="chars" class="chars" style="margin-top:8px"></div>
-  </section>
-
-  <section>
-    <h2>3 · Gửi lệnh</h2>
-    <div class="dim">Socket: <span id="sockStatus">chưa kết nối</span></div>
-    <div class="row" style="margin-top:8px">
-      <input id="cmd" placeholder="/give 1203" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send">
-      <button id="btnSend">Gửi</button>
-    </div>
-    <div class="chips">
-      <button data-cmd="/heal">/heal</button>
-      <button data-cmd="/give 1203">/give 1203 (Luocha)</button>
-      <button data-cmd="/give 23008 x1 lv1 r1">/give 23008 lv1 r1</button>
-      <button data-cmd="/give 11203 x1">/give 11203 (Eidolon)</button>
-    </div>
-    <div id="log" style="margin-top:10px"></div>
-  </section>
-
-  <section>
-    <h2>Bookmarklet lấy session</h2>
-    <div class="dim">Bookmarklet đọc cookie đăng nhập trên ps-new.yuuki.me rồi mở lại trang này với session ở sau dấu <code>#</code> (phần này không gửi lên server nào).</div>
-    <ol>
-      <li>Bấm <b>Copy</b> để chép đoạn mã.</li>
-      <li>Tạo bookmark mới (bookmark trang bất kỳ rồi sửa): tên <code>ykey</code>, URL = dán đoạn mã.</li>
-      <li>Mở <a href="https://ps-new.yuuki.me/account" target="_blank" rel="noopener">ps-new.yuuki.me</a>, đăng nhập.</li>
-      <li><b>Chrome Android</b>: gõ <code>ykey</code> vào thanh địa chỉ, chọn dòng bookmark ⭐ hiện ra.<br><b>Safari iOS / máy tính</b>: bấm bookmark.</li>
-    </ol>
-    <textarea id="bmCode" readonly></textarea>
-    <div class="row" style="margin-top:6px">
-      <button id="btnCopyBm">Copy</button>
-      <a id="bmLink" class="bm" href="#">ykey</a><span class="dim">← máy tính: kéo nút này lên thanh bookmark</span>
-    </div>
-  </section>
+  <div class="count dim" id="count"></div>
+  <div class="grid" id="grid"></div>
+  <div id="sentinel"></div>
 </main>
 
-<script>
-const API = 'https://api.yuuki.me';
-const LS_USER = 'yhp_user', LS_CHAR = 'yhp_char';
-const $ = id => document.getElementById(id);
-let user = null, chars = [], selChar = null, socket = null;
+<button class="fab" id="btnLog" title="Lịch sử lệnh">💬<span class="badge" id="logBadge" hidden>0</span></button>
 
-// ---------- session ----------
-function parseKey(raw) {
-  raw = (raw || '').trim();
-  if (!raw) return null;
-  try { raw = decodeURIComponent(raw); } catch {}
-  if (raw.startsWith('{')) {
-    const o = JSON.parse(raw);
-    if (!o.sessionKey) throw new Error('JSON không có sessionKey');
-    return o;
-  }
-  return { sessionKey: raw };
-}
-function saveUser(o) {
-  user = o;
-  localStorage.setItem(LS_USER, JSON.stringify(o));
-  renderKey();
-  connectSocket();
-}
-function renderKey() {
-  const el = $('keyInfo');
-  if (!user) { el.className = 'dim'; el.textContent = 'Chưa có session. Dùng bookmarklet bên dưới, hoặc dán thủ công.'; return; }
-  const parts = [];
-  if (user.username) parts.push(`Tài khoản: <b>${esc(user.username)}</b>${user.uid ? ` (uid ${esc(user.uid)})` : ''}`);
-  parts.push(`sessionKey: <code>${esc(String(user.sessionKey).slice(0, 8))}…</code>`);
-  if (user.expiredlogin) {
-    const d = new Date(user.expiredlogin * 1000), left = (d - Date.now()) / 864e5;
-    parts.push(`Hết hạn: <b class="${left < 0 ? 'err' : left < 3 ? '' : 'ok'}">${d.toLocaleString('vi-VN')}</b> (${left < 0 ? 'ĐÃ HẾT HẠN' : `còn ${left.toFixed(1)} ngày`})`);
-  } else parts.push('<span class="dim">Không rõ hạn (chỉ dán sessionKey)</span>');
-  el.className = ''; el.innerHTML = parts.join('<br>');
-}
-function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c])); }
+<div class="sheet-bg" id="sheetBg" hidden></div>
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-head"><div class="grab"></div><button class="x" id="sheetClose" aria-label="Đóng">✕</button></div>
+  <div class="sheet-body" id="sheetBody"></div>
+</div>
 
-$('btnSaveKey').onclick = () => {
-  try { const o = parseKey($('keyInput').value); if (o) { saveUser(o); $('keyInput').value = ''; $('keyPaste').open = false; } }
-  catch (e) { alert('Không đọc được: ' + e.message); }
-};
-$('btnForget').onclick = () => {
-  localStorage.removeItem(LS_USER); localStorage.removeItem(LS_CHAR);
-  user = null; selChar = null; chars = []; renderKey(); renderChars();
-  if (socket) { socket.disconnect(); socket = null; } setSock('chưa kết nối');
-};
+<div class="toast" id="toast" hidden></div>
 
-// ---------- characters ----------
-$('btnLoad').onclick = loadChars;
-async function loadChars() {
-  if (!user) return alert('Chưa có session');
-  $('loadStatus').textContent = 'Đang tải…';
-  try {
-    const r = await fetch(`${API}/account`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: user.sessionKey }) });
-    const j = await r.json();
-    if (j.retcode !== 200) throw new Error(j.message || ('retcode ' + j.retcode));
-    const acc = j.data?.account;
-    if (acc) { user = { ...user, uid: user.uid ?? acc.id, username: user.username ?? acc.username }; localStorage.setItem(LS_USER, JSON.stringify(user)); renderKey(); }
-    chars = Array.isArray(j.data?.player) ? j.data.player : [];
-    $('loadStatus').textContent = `${chars.length} server`;
-    console.log('[account]', j.data);
-    renderChars();
-  } catch (e) { $('loadStatus').innerHTML = `<span class="err">Lỗi: ${esc(e.message)}</span>`; }
-}
-function renderChars() {
-  const box = $('chars'); box.innerHTML = '';
-  chars.forEach(c => {
-    const p = c.player?.data, s = c.server || {};
-    const div = document.createElement('div');
-    const ok = !!p?.uid;
-    div.className = 'char' + (selChar && ok && selChar.player.data.uid === p.uid && selChar.server.id === s.id ? ' sel' : '');
-    div.innerHTML = `<div style="flex:1"><b>${esc(ok ? (p.nickname || '(không tên)') : '—')}</b>
-      <span class="dim">${esc(s.title || s.name || s.id)}${ok ? ' · UID ' + esc(p.uid) : ' · ' + esc(c.player?.message || 'chưa có nhân vật')}</span></div>`;
-    if (ok) div.onclick = () => { selChar = c; localStorage.setItem(LS_CHAR, JSON.stringify(c)); renderChars(); addMsg(`Đã chọn ${p.nickname} (UID ${p.uid}) @ ${s.title || s.id}`); };
-    else div.style.opacity = .5;
-    box.appendChild(div);
-  });
-}
-
-// ---------- socket / bot ----------
-function setSock(t, cls) { const e = $('sockStatus'); e.textContent = t; e.className = cls || ''; }
-function connectSocket() {
-  if (!user) return;
-  if (socket) socket.disconnect();
-  setSock('đang kết nối…');
-  socket = io(API, { transports: ['websocket'], auth: { sessionKey: user.sessionKey } });
-  socket.on('connect', () => setSock('đã kết nối', 'ok'));
-  socket.on('disconnect', r => setSock('mất kết nối (' + r + ')', 'err'));
-  socket.on('connect_error', e => setSock('lỗi: ' + e.message, 'err'));
-  socket.on('cmdRsp', d => {
-    console.log('[cmdRsp]', d);
-    let t = d.message ?? JSON.stringify(d);
-    if (d.retcode === 429 || d.retcode === 408) t = '⏳ Bị giới hạn: ' + t;
-    addMsg(t, false, d.retcode === 200 ? '' : (d.queue_num ? '' : 'err'));
-  });
-}
-function send(text) {
-  text = text.trim(); if (!text) return;
-  if (!user) return addMsg('Chưa có session.', false, 'err');
-  if (!selChar) return addMsg('Chọn nhân vật trước (mục 2).', false, 'err');
-  if (!socket?.connected) return addMsg('Socket chưa kết nối.', false, 'err');
-  addMsg(text, true);
-  socket.emit('cmdReq', { input: text, id_player: String(selChar.player.data.uid), id_server: selChar.server.id, session: user.sessionKey, language: user.locale || 'en' });
-}
-function addMsg(t, me, cls) {
-  const d = document.createElement('div');
-  d.className = 'msg' + (me ? ' me' : '') + (cls ? ' ' + cls : '');
-  d.innerHTML = `<time>${new Date().toLocaleTimeString('vi-VN')}</time>${esc(t)}`;
-  $('log').appendChild(d); d.scrollIntoView({ block: 'nearest' });
-}
-$('btnSend').onclick = () => { send($('cmd').value); };
-$('cmd').addEventListener('keydown', e => { if (e.key === 'Enter') send($('cmd').value); });
-document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => { $('cmd').value = b.dataset.cmd; });
-
-// ---------- bookmarklet ----------
-const pageUrl = location.href.split('#')[0];
-const bm = `javascript:(function(){var m=document.cookie.match(/(?:^|; )yuukips_user=([^;]*)/);if(!m){alert('Chưa đăng nhập ps-new.yuuki.me (không thấy cookie yuukips_user)');return}location.href=${JSON.stringify(pageUrl)}+'#k='+m[1]})()`;
-$('bmCode').value = bm; $('bmLink').href = bm;
-$('btnCopyBm').onclick = async () => {
-  try { await navigator.clipboard.writeText(bm); } catch { $('bmCode').select(); document.execCommand('copy'); }
-  $('btnCopyBm').textContent = 'Đã copy ✓'; setTimeout(() => $('btnCopyBm').textContent = 'Copy', 1500);
-};
-
-// ---------- boot ----------
-(function boot() {
-  const h = (location.hash.match(/[#&]k=(.*)$/) || [])[1];
-  if (h) {
-    history.replaceState(null, '', pageUrl);
-    try { const o = parseKey(h); if (o) { saveUser(o); addMsg('Đã nhận session từ bookmarklet.'); loadChars(); return; } }
-    catch (e) { alert('Session từ bookmarklet lỗi: ' + e.message); }
-  }
-  try { user = JSON.parse(localStorage.getItem(LS_USER)); } catch {}
-  try { selChar = JSON.parse(localStorage.getItem(LS_CHAR)); } catch {}
-  renderKey();
-  if (user) { connectSocket(); loadChars(); }
-})();
-</script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

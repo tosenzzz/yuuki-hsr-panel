@@ -1,0 +1,482 @@
+import { GAMES, T, ELEMENT, ELEMENT_COLOR, WEAPON_TYPE, RELIC_SLOT, MONSTER_TYPE, CATS, ITEM_GROUPS, isJunk, LIST_PARAM } from './data.js';
+
+const API = 'https://api.yuuki.me';
+const BOOK = `${API}/book`;
+const CMD_JSON = 'https://ps.yuuki.me/json';
+const DEFAULT_API_GAME = { 1: 2, 2: 2 }; // Genshin: Grasscutter (file lệnh 2), Star Rail: LunarCore (2)
+const SEND_GAP = 7000;                    // trang gốc cũng chờ ~7s giữa các lệnh
+const PAGE = 60;
+const LS = { user: 'yhp_user', chars: 'yhp_chars', game: 'yhp_game', lang: 'yhp_lang', log: 'yhp_log' };
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+const cleanText = s => String(s ?? '').replace(/\\n/g, '\n').replace(/<[^>]+>/g, '');
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+
+const state = {
+  game: load(LS.game, 2),
+  cat: 'avatar',
+  lang: load(LS.lang, 'EN'),
+  f: {},                      // bộ lọc theo `${game}:${cat}`
+  user: load(LS.user, null),
+  accounts: [],               // nhân vật có UID
+  chars: load(LS.chars, {}),  // nhân vật đang chọn theo game
+  list: [], shown: 0,
+  log: load(LS.log, []), unread: 0,
+};
+const cache = new Map();
+let socket = null;
+
+// ============ fetch dữ liệu ============
+async function getData(game, type) {
+  const key = `${game}:${type}:${state.lang}`;
+  if (!cache.has(key)) {
+    cache.set(key, fetch(`${BOOK}/item?game=${game}&type=${type}&lang=${state.lang}`).then(r => r.json()).then(j => {
+      if (j.retcode !== 200) throw new Error(j.message || 'retcode ' + j.retcode);
+      return j.data || [];
+    }).catch(e => { cache.delete(key); throw e; }));
+  }
+  return cache.get(key);
+}
+function apiGame(game) { return state.chars[game]?.server?.api_game ?? DEFAULT_API_GAME[game]; }
+async function getCommands(game) {
+  const key = `cmd:${game}:${apiGame(game)}`;
+  if (!cache.has(key)) {
+    cache.set(key, fetch(`${CMD_JSON}/${GAMES[game].slug}/command/${apiGame(game)}.json`).then(r => r.json()).then(j => Array.isArray(j) ? j : [])
+      .catch(e => { cache.delete(key); throw e; }));
+  }
+  return cache.get(key);
+}
+
+// ============ UI chung ============
+let toastT;
+function toast(t, ms = 2200) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, ms); }
+async function copy(t) { try { await navigator.clipboard.writeText(t); } catch { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove(); } toast('Đã copy'); }
+
+let sheetOnClose = null;
+function openSheet(html, onClose) {
+  $('sheetBody').innerHTML = html; $('sheet').hidden = false; $('sheetBg').hidden = false;
+  $('sheetBody').scrollTop = 0; document.body.style.overflow = 'hidden'; sheetOnClose = onClose || null;
+  return $('sheetBody');
+}
+function closeSheet() { $('sheet').hidden = true; $('sheetBg').hidden = true; document.body.style.overflow = ''; const f = sheetOnClose; sheetOnClose = null; f && f(); }
+$('sheetClose').onclick = closeSheet; $('sheetBg').onclick = closeSheet;
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheet').hidden) closeSheet(); });
+
+const stars = n => n ? `<span class="stars">${'★'.repeat(Math.min(n, 5))}</span>` : '';
+const icon = (x, cls = 'ic') => x.icon ? `<img class="${cls}" loading="lazy" src="${esc(x.icon)}" alt="" onerror="this.outerHTML='<div class=&quot;ph&quot;>?</div>'">` : `<div class="ph">${esc((x.name || '?')[0])}</div>`;
+
+// ============ header: game + category ============
+function renderGames() {
+  document.querySelectorAll('#games button').forEach(b => b.classList.toggle('on', +b.dataset.game === state.game));
+  $('cats').innerHTML = CATS[state.game].map(c => `<button data-cat="${c.id}" class="${c.id === state.cat ? 'on' : ''}">${c.label}</button>`).join('');
+  $('btnLang').textContent = state.lang;
+  renderAcctLabel();
+}
+$('games').onclick = e => { const b = e.target.closest('button'); if (!b) return; state.game = +b.dataset.game; save(LS.game, state.game); renderGames(); refresh(); };
+$('cats').onclick = e => { const b = e.target.closest('button'); if (!b) return; state.cat = b.dataset.cat; renderGames(); refresh(); };
+$('btnLang').onclick = () => { state.lang = state.lang === 'EN' ? 'VI' : 'EN'; save(LS.lang, state.lang); renderGames(); refresh(); };
+let qT; $('q').oninput = () => { clearTimeout(qT); qT = setTimeout(applyFilters, 150); };
+
+const fkey = () => `${state.game}:${state.cat}`;
+const F = () => (state.f[fkey()] ||= {});
+
+// ============ danh sách + bộ lọc ============
+let raw = [];
+async function refresh() {
+  const cat = CATS[state.game].find(c => c.id === state.cat);
+  $('q').parentElement.hidden = cat.id === 'cmd';
+  $('filters').innerHTML = ''; $('grid').innerHTML = ''; $('count').textContent = 'Đang tải…';
+  if (cat.id === 'cmd') return renderCommands();
+  const token = fkey() + state.lang; refresh.token = token;
+  try {
+    let d = await getData(state.game, cat.type);
+    if (refresh.token !== token) return;
+    raw = prepare(d, cat.id);
+    renderFilters(); applyFilters();
+  } catch (e) { $('count').innerHTML = `<span class="err">Lỗi tải dữ liệu: ${esc(e.message)}</span>`; }
+}
+function prepare(d, cat) {
+  const g = state.game;
+  d = d.map(x => x.name && /<|\\n/.test(x.name) ? { ...x, name: cleanText(x.name).replace(/\n/g, ' ') } : x);
+  if (cat === 'item') {
+    const groups = ITEM_GROUPS[g];
+    return d.map(x => ({ ...x, _g: groups.find(gr => gr.test(x)).id, _junk: isJunk(x) || !x.icon })).filter(x => x._g !== 'hide');
+  }
+  if (cat === 'relic') {
+    // gộp biến thể giống nhau (khác số dòng phụ ban đầu), giữ bản nhiều dòng phụ nhất
+    const m = new Map();
+    for (const x of d) {
+      const k = `${x.name}|${x.starType}|${x.equipType}`, o = m.get(k);
+      if (!o || (x.appendPropNum ?? 0) > (o.appendPropNum ?? 0)) m.set(k, x);
+    }
+    return [...m.values()].map(x => ({ ...x, _junk: isJunk(x) }));
+  }
+  return d.map(x => ({ ...x, _junk: isJunk(x) }));
+}
+function chipRow(label, key, opts) {
+  if (opts.length < 2) return '';
+  const cur = F()[key];
+  return `<div class="frow"><span class="lbl">${label}</span><div class="chips">` +
+    `<button class="chip ${cur == null ? 'on' : ''}" data-k="${key}" data-v="">Tất cả</button>` +
+    opts.map(([v, t, color]) => `<button class="chip ${String(cur) === String(v) ? 'on' : ''}" data-k="${key}" data-v="${esc(v)}">${color ? `<i style="background:${color}"></i>` : ''}${t}</button>`).join('') +
+    `</div></div>`;
+}
+const present = (key) => [...new Set(raw.map(x => x[key]).filter(v => v != null))].sort((a, b) => a - b);
+function renderFilters() {
+  const g = state.game, cat = state.cat; let h = '';
+  const starOpts = present('starType').filter(s => s > 0).sort((a, b) => b - a).map(s => [s, s + '★']);
+  if (cat === 'item') {
+    const counts = {}; raw.forEach(x => { if (!x._junk || F().junk) counts[x._g] = (counts[x._g] || 0) + 1; });
+    h += chipRow('Nhóm', 'grp', ITEM_GROUPS[g].filter(gr => gr.label && counts[gr.id]).map(gr => [gr.id, `${gr.label} <span class="dim">${counts[gr.id]}</span>`]));
+  }
+  if (cat === 'avatar') {
+    h += chipRow('Nguyên tố', 'elem', present('elementType').filter(v => ELEMENT[g][v] && v !== 0).map(v => [v, ELEMENT[g][v], ELEMENT_COLOR[ELEMENT[g][v]]]));
+    h += chipRow(g === 1 ? 'Vũ khí' : 'Vận mệnh', 'wt', present('weaponType').filter(v => WEAPON_TYPE[g][v]).map(v => [v, WEAPON_TYPE[g][v]]));
+  }
+  if (cat === 'weapon') h += chipRow(g === 1 ? 'Loại' : 'Vận mệnh', 'wt', present('weaponType').filter(v => WEAPON_TYPE[g][v]).map(v => [v, WEAPON_TYPE[g][v]]));
+  if (cat === 'relic') h += chipRow('Vị trí', 'slot', present('equipType').filter(v => RELIC_SLOT[g][v]).map(v => [v, RELIC_SLOT[g][v]]));
+  if (cat === 'monster' && g === 1) h += chipRow('Loại', 'mt', present('typeMonster').filter(v => MONSTER_TYPE[v]).map(v => [v, MONSTER_TYPE[v]]));
+  if (cat !== 'monster') h += chipRow('Độ hiếm', 'star', starOpts);
+  h += `<div class="frow"><span class="lbl"></span><div class="chips"><button class="chip ${F().junk ? 'on' : ''}" data-k="junk" data-v="${F().junk ? '' : '1'}">Hiện cả mục test/ẩn</button></div></div>`;
+  $('filters').innerHTML = h;
+}
+$('filters').onclick = e => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  const f = F(), k = b.dataset.k, v = b.dataset.v;
+  if (v === '') delete f[k]; else f[k] = v;
+  const sx = [...$('filters').querySelectorAll('.chips')].map(c => c.scrollLeft);
+  renderFilters();
+  [...$('filters').querySelectorAll('.chips')].forEach((c, i) => c.scrollLeft = sx[i] || 0);
+  applyFilters();
+};
+function applyFilters() {
+  const f = F(), q = norm($('q').value.trim());
+  const eq = (a, b) => b == null || String(a) === String(b);
+  state.list = raw.filter(x => (f.junk || !x._junk) && eq(x._g, f.grp) && eq(x.elementType, f.elem) && eq(x.weaponType, f.wt) &&
+    eq(x.equipType, f.slot) && eq(x.typeMonster, f.mt) && eq(x.starType, f.star) &&
+    (!q || String(x.id) === q || norm(x.name).includes(q)));
+  if (state.cat !== 'item' && state.cat !== 'monster') state.list.sort((a, b) => (b.starType || 0) - (a.starType || 0));
+  $('count').textContent = `${state.list.length} mục`;
+  state.shown = 0; $('grid').innerHTML = '';
+  if (!state.list.length) $('grid').innerHTML = '<div class="empty">Không có kết quả</div>';
+  more();
+}
+function tagFor(x) {
+  const g = state.game;
+  if (state.cat === 'avatar') { const e = ELEMENT[g][x.elementType]; return e ? `<span class="tag" style="color:${ELEMENT_COLOR[e]}">${e}</span>` : ''; }
+  if (state.cat === 'relic') return `<span class="tag">${RELIC_SLOT[g][x.equipType] ?? ''}</span>`;
+  if (state.cat === 'weapon' && g === 2) return `<span class="tag">${WEAPON_TYPE[2][x.weaponType] ?? ''}</span>`;
+  return '';
+}
+function more() {
+  const part = state.list.slice(state.shown, state.shown + PAGE); if (!part.length) return;
+  const base = state.shown;
+  $('grid').insertAdjacentHTML('beforeend', part.map((x, i) => `<div class="card s${x.starType || 0}" data-i="${base + i}">${tagFor(x)}${icon(x)}
+    <div class="nm">${esc(x.name || '(không tên)')}</div><div class="meta">${stars(x.starType)} ${x.id}</div></div>`).join(''));
+  state.shown += part.length;
+}
+new IntersectionObserver(es => { if (es[0].isIntersecting) more(); }, { rootMargin: '600px' }).observe($('sentinel'));
+$('grid').onclick = e => { const c = e.target.closest('.card'); if (c) openDetail(state.list[+c.dataset.i]); };
+
+// ============ ghép lệnh (theo đúng quy tắc trang gốc) ============
+const fmt = (p, v) => p.format.includes('blank') ? ` ${v}` : p.format.startsWith('s-') ? ` ${p.format.slice(2)}${v}` : ` ${p.format} ${v}`;
+function selectDefault(p, v) {
+  const keys = Object.keys(p.data || {});
+  v = v ?? p.value;
+  if (!v) return keys[0];
+  if (/^\d+$/.test(v)) { const n = +v; return n < keys.length ? keys[n] : keys[0]; }
+  if (Object.values(p.data).includes(v)) return keys.find(k => p.data[k] === v);
+  return p.data[v] != null ? v : keys[0];
+}
+function pickCommand(cmds, cat) {
+  const lt = LIST_PARAM[cat];
+  const has = c => (c.params || []).some(p => p.type === lt);
+  return cmds.find(c => has(c) && /give|spawn|art|item|weapon|avatar/i.test(c.id)) || cmds.find(has);
+}
+
+// Dựng form cho 1 lệnh. ctx: { listType, entity, game }
+async function buildForm(root, cmd, ctx) {
+  const vals = {}; const g = ctx.game;
+  const needProps = cmd.params.some(p => p.type === 'propmainList' || p.type === 'propSub');
+  const [mains, subs] = needProps ? await Promise.all([getData(g, T.RELIC_MAIN), getData(g, T.RELIC_SUB)]) : [[], []];
+  let boundList = false, h = '';
+  cmd.params.forEach((p, i) => {
+    const id = `p${i}`, lbl = `<label>${esc(p.label || p.type)}${p.required ? ' *' : ''}</label>`;
+    if (ctx.entity && p.type === ctx.listType && !boundList) { boundList = true; vals[i] = String(ctx.entity.id); return; }
+    switch (p.type) {
+      case 'select': {
+        const d = selectDefault(p); vals[i] = d;
+        h += `<div class="field">${lbl}<select data-i="${i}">${Object.entries(p.data || {}).map(([k, t]) => `<option value="${esc(k)}" ${k === d ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>`; break;
+      }
+      case 'range': {
+        vals[i] = String(p.value ?? p.min ?? '');
+        h += `<div class="field">${lbl}<div class="range"><input type="range" data-i="${i}" min="${p.min}" max="${p.max}" value="${esc(vals[i])}"><input type="number" data-i="${i}" min="${p.min}" max="${p.max}" value="${esc(vals[i])}" inputmode="numeric"></div></div>`; break;
+      }
+      case 'textoff': vals[i] = p.value || ''; h += `<div class="dim">${esc(p.label)}: <code>${esc(p.value)}</code></div>`; break;
+      case 'propmainList': {
+        const list = mains.filter(m => ctx.entity?.main == null || m.grup === ctx.entity.main);
+        vals[i] = list[0] ? String(list[0].id) : '';
+        h += `<div class="field">${lbl}<select data-i="${i}">${list.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></div>`; break;
+      }
+      case 'propSub': {
+        const list = subs.filter(s => ctx.entity?.sub == null || s.grup === ctx.entity.sub);
+        const n = ctx.entity?.appendPropNum || 4, step = p.format === 'blank-colon-step';
+        vals[i] = '';
+        h += `<div class="field">${lbl}<div class="dim" style="margin-bottom:4px">Chỉ số phụ · Số lần${step ? ' · Bậc (step)' : ''}</div>`;
+        for (let k = 0; k < n; k++) h += `<div class="subslot ${step ? '' : 'nostep'}" data-sub="${i}" style="margin-top:6px">
+          <select data-s="id"><option value="">— trống —</option>${list.map(s => `<option value="${s.id}" data-step="${s.stats?.StepNum ?? 2}">${esc(s.name)}</option>`).join('')}</select>
+          <input data-s="n" type="number" min="1" value="1" inputmode="numeric">${step ? `<input data-s="st" type="number" min="0" value="2" inputmode="numeric">` : ''}</div>`;
+        h += `</div>`; break;
+      }
+      default: {
+        vals[i] = p.value ?? '';
+        const hint = /List$/.test(p.type) ? ' (ID)' : '';
+        h += `<div class="field"><label>${esc(p.label || p.type)}${hint}</label><input type="${p.type === 'number' ? 'number' : 'text'}" data-i="${i}" value="${esc(vals[i])}" placeholder="${esc(p.label || '')}${hint}" autocapitalize="off" spellcheck="false"></div>`;
+      }
+    }
+  });
+  root.innerHTML = `<div class="form">${h || '<div class="dim">Lệnh này không có tham số.</div>'}</div>
+    <div class="preview field"><label>Lệnh sẽ gửi (sửa được)</label><textarea id="cmdOut" rows="2" spellcheck="false" autocapitalize="off"></textarea></div>
+    <div class="actions"><button class="ghost" id="btnCopyCmd">Copy</button><button id="btnSendCmd">Gửi Yuuki Bot</button></div>`;
+  const out = root.querySelector('#cmdOut');
+  const compose = () => {
+    root.querySelectorAll('[data-sub]').length && cmd.params.forEach((p, i) => {
+      if (p.type !== 'propSub') return;
+      vals[i] = [...root.querySelectorAll(`[data-sub="${i}"]`)].map(row => {
+        const sid = row.querySelector('[data-s=id]').value; if (!sid) return null;
+        const n = row.querySelector('[data-s=n]').value || '1', st = row.querySelector('[data-s=st]')?.value || '2';
+        return p.format === 'blank-colon-step' ? `${sid}:${n}:${st}` : p.format === 'blank-comma' ? `${sid},${n}` : `${sid}:${n}`;
+      }).filter(Boolean).join(' ');
+    });
+    let s = cmd.value;
+    cmd.params.forEach((p, i) => { const v = vals[i]; if (v != null && v !== '') s += fmt(p, v); });
+    out.value = s;
+  };
+  root.addEventListener('input', e => {
+    const t = e.target;
+    if (t.dataset.s === 'id') { const st = t.parentElement.querySelector('[data-s=st]'); const o = t.selectedOptions[0]; if (st && o?.dataset.step) st.value = o.dataset.step; }
+    if (t.dataset.i != null) { vals[t.dataset.i] = t.value; root.querySelectorAll(`[data-i="${t.dataset.i}"]`).forEach(o => { if (o !== t) o.value = t.value; }); }
+    if (t !== out) compose();
+  });
+  root.addEventListener('change', e => { if (e.target.tagName === 'SELECT') compose(); });
+  root.querySelector('#btnCopyCmd').onclick = () => copy(out.value);
+  root.querySelector('#btnSendCmd').onclick = () => enqueue(out.value, ctx.game);
+  compose();
+}
+
+// ============ chi tiết 1 mục ============
+async function openDetail(x) {
+  const g = state.game, cat = state.cat;
+  const info = [];
+  if (x.elementType != null && ELEMENT[g][x.elementType]) info.push(ELEMENT[g][x.elementType]);
+  if (x.weaponType != null && WEAPON_TYPE[g][x.weaponType]) info.push(WEAPON_TYPE[g][x.weaponType]);
+  if (cat === 'relic' && RELIC_SLOT[g][x.equipType]) info.push(RELIC_SLOT[g][x.equipType]);
+  if (cat === 'item') { const gr = ITEM_GROUPS[g].find(gr => gr.id === x._g); gr?.label && info.push(gr.label); }
+  if (x.typeMonster && MONSTER_TYPE[x.typeMonster]) info.push(MONSTER_TYPE[x.typeMonster]);
+  const body = openSheet(`<div class="detail-top">${icon(x)}<div><h3>${esc(x.name || '(không tên)')}</h3>
+    <div>${stars(x.starType)} <span class="dim">${info.map(esc).join(' · ')}</span></div>
+    <div class="dim">ID <code id="dId">${x.id}</code> <button class="ghost sm" id="btnCopyId">Copy ID</button></div></div></div>
+    ${x.desc || x.desc2 ? `<div class="desc">${esc(cleanText(x.desc || x.desc2))}</div>` : ''}
+    <h4>Lệnh</h4><div id="formBox" class="dim">Đang tải cú pháp lệnh…</div>`);
+  body.querySelector('#btnCopyId').onclick = () => copy(String(x.id));
+  try {
+    const cmds = await getCommands(g);
+    const cmd = pickCommand(cmds, cat);
+    if (!cmd) { body.querySelector('#formBox').innerHTML = `Không tìm thấy lệnh phù hợp trong bộ lệnh của server. <button class="ghost sm" id="raw">Dùng /give ${x.id}</button>`; body.querySelector('#raw').onclick = () => enqueue(`/give ${x.id}`, g); return; }
+    const box = body.querySelector('#formBox'); box.className = '';
+    box.insertAdjacentHTML('beforebegin', `<div class="dim" style="margin-bottom:8px">${esc(cmd.label || '')}${cmd.warning ? `<br><span class="warn">⚠ ${esc(cmd.warning)}</span>` : ''}</div>`);
+    await buildForm(box, cmd, { listType: LIST_PARAM[cat], entity: x, game: g });
+  } catch (e) { body.querySelector('#formBox').innerHTML = `<span class="err">Lỗi tải lệnh: ${esc(e.message)}</span>`; }
+}
+
+// ============ tab "Lệnh khác" ============
+async function renderCommands() {
+  $('count').textContent = '';
+  const g = state.game;
+  try {
+    const cmds = await getCommands(g);
+    const ch = state.chars[g];
+    $('grid').innerHTML = `<div style="grid-column:1/-1">
+      <div class="dim">Bộ lệnh: <b>${esc(ch?.server?.title || (g === 1 ? 'Grasscutter (mặc định)' : 'LunarCore'))}</b> · ${cmds.length} lệnh. Bấm vào lệnh để mở form.</div>
+      <div class="field" style="margin-top:8px"><label>Lệnh tự gõ</label><div class="row"><input id="freeCmd" placeholder="/heal" autocapitalize="off" spellcheck="false" style="flex:1"><button id="btnFree">Gửi</button></div></div>
+      ${cmds.map((c, i) => `<details class="cmd-card" data-i="${i}"><summary>${esc(c.head || c.value)}<span class="dim">${esc(c.label || '')}</span></summary><div class="cbox" style="margin-top:8px"></div></details>`).join('')}
+    </div>`;
+    $('btnFree').onclick = () => enqueue($('freeCmd').value, g);
+    $('freeCmd').onkeydown = e => { if (e.key === 'Enter') enqueue($('freeCmd').value, g); };
+    $('grid').querySelectorAll('details').forEach(d => d.addEventListener('toggle', () => {
+      if (!d.open || d.dataset.built) return; d.dataset.built = 1;
+      const c = cmds[+d.dataset.i];
+      if (c.warning) d.querySelector('.cbox').insertAdjacentHTML('beforebegin', `<div class="warn" style="margin-top:6px">⚠ ${esc(c.warning)}</div>`);
+      buildForm(d.querySelector('.cbox'), c, { game: g });
+    }));
+  } catch (e) { $('grid').innerHTML = `<div class="empty err">Lỗi tải bộ lệnh: ${esc(e.message)}</div>`; }
+}
+
+// ============ tài khoản / session ============
+function gameOf(acc) { return acc?.server?.type_game; }
+function renderAcctLabel() {
+  const ch = state.chars[state.game];
+  $('acctLabel').textContent = !state.user ? 'Đăng nhập' : ch ? `${ch.player.data.nickname || 'UID ' + ch.player.data.uid}` : 'Chọn nhân vật';
+}
+function parseKey(raw) {
+  raw = (raw || '').trim(); if (!raw) return null;
+  try { raw = decodeURIComponent(raw); } catch {}
+  if (raw.startsWith('{')) { const o = JSON.parse(raw); if (!o.sessionKey) throw new Error('JSON không có sessionKey'); return o; }
+  return { sessionKey: raw };
+}
+function setUser(o) { state.user = o; save(LS.user, o); connectSocket(); loadAccounts(); renderAcctLabel(); }
+async function loadAccounts() {
+  if (!state.user) return;
+  try {
+    const r = await fetch(`${API}/account`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: state.user.sessionKey }) });
+    const j = await r.json();
+    if (j.retcode !== 200) throw new Error(j.message || 'retcode ' + j.retcode);
+    const acc = j.data?.account;
+    if (acc) { state.user = { ...state.user, uid: state.user.uid ?? acc.id, username: state.user.username ?? acc.username }; save(LS.user, state.user); }
+    state.accounts = (j.data?.player || []).filter(a => a.player?.data?.uid);
+    // tự chọn nếu mỗi game chỉ có 1 nhân vật; làm mới bản đã lưu
+    for (const g of [1, 2]) {
+      const list = state.accounts.filter(a => gameOf(a) === g);
+      const cur = state.chars[g];
+      const fresh = cur && list.find(a => a.server.id === cur.server.id && a.player.data.uid === cur.player.data.uid);
+      if (fresh) state.chars[g] = fresh; else if (list.length === 1) state.chars[g] = list[0]; else if (cur && !fresh) delete state.chars[g];
+    }
+    save(LS.chars, state.chars); renderAcctLabel();
+    if (!$('sheet').hidden && $('sheetBody').querySelector('#accList')) renderAccountList();
+    loadAccounts.err = null;
+  } catch (e) { loadAccounts.err = e.message; toast('Lỗi tải tài khoản: ' + e.message, 4000); }
+}
+function bookmarklet() {
+  const url = location.href.split('#')[0];
+  return `javascript:(function(){var m=document.cookie.match(/(?:^|; )yuukips_user=([^;]*)/);if(!m){alert('Chưa đăng nhập ps-new.yuuki.me (không thấy cookie yuukips_user)');return}location.href=${JSON.stringify(url)}+'#k='+m[1]})()`;
+}
+function renderAccountList() {
+  const box = $('sheetBody').querySelector('#accList'); if (!box) return;
+  if (!state.accounts.length) { box.innerHTML = `<div class="dim">${loadAccounts.err ? `<span class="err">${esc(loadAccounts.err)}</span>` : 'Chưa có nhân vật nào (hoặc đang tải).'}</div>`; return; }
+  const groups = [1, 2].map(g => [g, state.accounts.filter(a => gameOf(a) === g)]).filter(([, l]) => l.length);
+  const others = state.accounts.filter(a => !GAMES[gameOf(a)]);
+  box.innerHTML = groups.map(([g, list]) => `<div class="acc-group">` + list.map(a => {
+    const sel = state.chars[g] && state.chars[g].server.id === a.server.id && state.chars[g].player.data.uid === a.player.data.uid;
+    return `<div class="acc-item ${sel ? 'sel' : ''}" data-sid="${esc(a.server.id)}" data-uid="${esc(a.player.data.uid)}">
+      <span class="gtag g${g}">${GAMES[g].short}</span>
+      <div style="flex:1;min-width:0"><b>${esc(a.player.data.nickname || '(không tên)')}</b> <span class="dim">UID ${esc(a.player.data.uid)}</span><div class="dim">${esc(a.server.title || a.server.id)}</div></div>
+      ${sel ? '<span class="ok">✓</span>' : ''}</div>`;
+  }).join('') + `</div>`).join('') + (others.length ? `<div class="dim" style="margin-top:8px">Ẩn ${others.length} nhân vật ở game khác.</div>` : '');
+  box.onclick = e => {
+    const it = e.target.closest('.acc-item'); if (!it) return;
+    const a = state.accounts.find(a => a.server.id === it.dataset.sid && String(a.player.data.uid) === it.dataset.uid);
+    const g = gameOf(a); const oldApi = apiGame(g);
+    state.chars[g] = a; save(LS.chars, state.chars);
+    if (g !== state.game) { state.game = g; save(LS.game, g); renderGames(); refresh(); }
+    else if (apiGame(g) !== oldApi && state.cat === 'cmd') refresh();
+    renderAcctLabel(); renderAccountList();
+    toast(`Đã chọn ${a.player.data.nickname} · ${GAMES[g].short}`);
+  };
+}
+function openAccount() {
+  const u = state.user;
+  let exp = '';
+  if (u?.expiredlogin) { const d = new Date(u.expiredlogin * 1000), left = (d - Date.now()) / 864e5; exp = `Hết hạn: <b class="${left < 0 ? 'err' : left < 3 ? 'warn' : 'ok'}">${d.toLocaleString('vi-VN')}</b> (${left < 0 ? 'ĐÃ HẾT HẠN' : 'còn ' + left.toFixed(1) + ' ngày'})`; }
+  const bm = bookmarklet();
+  const body = openSheet(`<h3>Tài khoản</h3>
+    ${u ? `<div>${u.username ? `<b>${esc(u.username)}</b> ` : ''}<span class="dim">${u.uid ? 'uid ' + esc(u.uid) : ''}</span></div><div class="dim">${exp || 'Không rõ hạn session'} · Socket: <span id="sockTxt"></span></div>
+      <h4>Nhân vật</h4><div id="accList"></div>
+      <div class="row" style="margin-top:10px"><button class="ghost sm" id="btnReload">Tải lại danh sách</button><button class="ghost sm" id="btnLogout">Xoá session khỏi máy</button></div>`
+      : `<div class="dim">Chưa có session. Đăng nhập ở ps-new.yuuki.me rồi dùng bookmarklet bên dưới.</div>`}
+    <h4>Lấy session bằng bookmarklet</h4>
+    <ol class="dim"><li>Bấm <b>Copy</b>, tạo bookmark tên <code>ykey</code>, URL = đoạn mã.</li>
+      <li>Mở <a href="https://ps-new.yuuki.me/account" target="_blank" rel="noopener">ps-new.yuuki.me</a> và đăng nhập.</li>
+      <li>Chrome Android: gõ <code>ykey</code> vào thanh địa chỉ, chọn dòng bookmark ⭐. Safari/máy tính: bấm bookmark.</li></ol>
+    <div class="row"><button class="sm" id="btnBm">Copy bookmarklet</button><a class="bm" id="bmLink">ykey</a><span class="dim">← máy tính: kéo lên thanh bookmark</span></div>
+    <details style="margin-top:10px"><summary class="dim">Dán session thủ công</summary>
+      <textarea id="keyIn" placeholder='Cookie yuukips_user (JSON) hoặc chỉ sessionKey' style="margin-top:6px"></textarea>
+      <button class="sm" id="btnKey" style="margin-top:6px">Lưu</button></details>`);
+  body.querySelector('#bmLink').href = bm;
+  body.querySelector('#btnBm').onclick = () => copy(bm);
+  body.querySelector('#btnKey').onclick = () => { try { const o = parseKey(body.querySelector('#keyIn').value); if (o) { setUser(o); openAccount(); } } catch (e) { toast('Không đọc được: ' + e.message); } };
+  if (u) {
+    body.querySelector('#btnReload').onclick = () => loadAccounts().then(renderAccountList);
+    body.querySelector('#btnLogout').onclick = () => { localStorage.removeItem(LS.user); localStorage.removeItem(LS.chars); state.user = null; state.chars = {}; state.accounts = []; socket?.disconnect(); socket = null; setSock(); renderAcctLabel(); openAccount(); };
+    renderAccountList(); setSock();
+  }
+}
+$('btnAcct').onclick = openAccount;
+
+// ============ socket + hàng đợi lệnh ============
+function setSock() {
+  const st = !socket ? 'off' : socket.connected ? 'on' : 'bad';
+  $('sockDot').className = 'dot ' + st;
+  const t = $('sheetBody').querySelector('#sockTxt'); if (t) t.innerHTML = st === 'on' ? '<span class="ok">đã kết nối</span>' : st === 'bad' ? '<span class="err">mất kết nối</span>' : 'chưa kết nối';
+}
+function connectSocket() {
+  if (!state.user || typeof io === 'undefined') return;
+  socket?.disconnect();
+  socket = io(API, { transports: ['websocket'], auth: { sessionKey: state.user.sessionKey } });
+  ['connect', 'disconnect', 'connect_error'].forEach(ev => socket.on(ev, setSock));
+  socket.on('cmdRsp', d => {
+    const rl = d.retcode === 429 || d.retcode === 408;
+    addLog({ t: (rl ? '⏳ ' : '') + (d.message ?? JSON.stringify(d)), cls: rl || (d.retcode !== 200 && !d.queue_num) ? 'err' : '' });
+    if (rl) queue.pauseUntil = Date.now() + 60000;
+  });
+  setSock();
+}
+const queue = { items: [], last: 0, timer: null, pauseUntil: 0 };
+function enqueue(text, game) {
+  text = (text || '').trim(); if (!text) return;
+  if (!state.user) { toast('Chưa đăng nhập'); return openAccount(); }
+  const ch = state.chars[game];
+  if (!ch) { toast(`Chọn nhân vật ${GAMES[game].short} trước`); return openAccount(); }
+  queue.items.push({ text, ch, game });
+  pump();
+  const wait = Math.max(0, queue.last + SEND_GAP - Date.now(), queue.pauseUntil - Date.now());
+  toast(queue.items.length > 1 || wait > 0 ? `Đã xếp hàng (${queue.items.length}) – gửi sau ~${Math.ceil(wait / 1000) + (queue.items.length - 1) * SEND_GAP / 1000}s` : 'Đã gửi');
+}
+function pump() {
+  if (queue.timer || !queue.items.length) return;
+  const wait = Math.max(0, queue.last + SEND_GAP - Date.now(), queue.pauseUntil - Date.now());
+  queue.timer = setTimeout(() => {
+    queue.timer = null;
+    if (!socket?.connected) { toast('Socket chưa kết nối, thử lại sau 3s'); queue.last = Date.now() - SEND_GAP + 3000; return pump(); }
+    const it = queue.items.shift();
+    socket.emit('cmdReq', { input: it.text, id_player: String(it.ch.player.data.uid), id_server: it.ch.server.id, session: state.user.sessionKey, language: state.user.locale || 'en' });
+    queue.last = Date.now();
+    addLog({ t: it.text, me: true, sub: `${GAMES[it.game].short} · ${it.ch.player.data.nickname}` });
+    pump();
+  }, wait);
+}
+function addLog(m) {
+  m.ts = Date.now(); state.log.push(m); state.log = state.log.slice(-200); save(LS.log, state.log);
+  const box = $('sheetBody').querySelector('#logBox');
+  if (box && !$('sheet').hidden) { box.insertAdjacentHTML('beforeend', logHtml(m)); box.lastElementChild.scrollIntoView({ block: 'nearest' }); }
+  else if (!m.me) { state.unread++; $('logBadge').textContent = state.unread; $('logBadge').hidden = false; toast('🤖 ' + m.t, 3500); }
+}
+const logHtml = m => `<div class="msg ${m.me ? 'me' : ''} ${m.cls || ''}"><time>${new Date(m.ts).toLocaleTimeString('vi-VN')}</time>${m.sub ? `<span class="dim">${esc(m.sub)}</span>\n` : ''}${esc(m.t)}</div>`;
+$('btnLog').onclick = () => {
+  state.unread = 0; $('logBadge').hidden = true;
+  const body = openSheet(`<h3>Yuuki Bot</h3><div class="log" id="logBox">${state.log.map(logHtml).join('') || '<div class="dim">Chưa có lệnh nào.</div>'}</div>
+    <div class="row" style="margin-top:10px"><input id="logIn" placeholder="Gõ lệnh…" autocapitalize="off" spellcheck="false" style="flex:1" enterkeyhint="send"><button id="logSend">Gửi</button></div>
+    <div class="row" style="margin-top:6px"><button class="ghost sm" id="logClear">Xoá lịch sử</button><span class="dim">Gửi tới nhân vật ${GAMES[state.game].short} đang chọn</span></div>`);
+  const lb = body.querySelector('#logBox'); lb.lastElementChild?.scrollIntoView({ block: 'nearest' });
+  const send = () => { enqueue(body.querySelector('#logIn').value, state.game); body.querySelector('#logIn').value = ''; };
+  body.querySelector('#logSend').onclick = send;
+  body.querySelector('#logIn').onkeydown = e => { if (e.key === 'Enter') send(); };
+  body.querySelector('#logClear').onclick = () => { state.log = []; save(LS.log, []); lb.innerHTML = ''; };
+};
+
+// ============ khởi động ============
+(function boot() {
+  const h = (location.hash.match(/[#&]k=(.*)$/) || [])[1];
+  if (h) {
+    history.replaceState(null, '', location.href.split('#')[0]);
+    try { const o = parseKey(h); if (o) { state.user = o; save(LS.user, o); setTimeout(() => toast('Đã nhận session từ bookmarklet'), 300); } }
+    catch (e) { toast('Session lỗi: ' + e.message, 4000); }
+  }
+  // chuyển dữ liệu từ trang test cũ
+  const old = load('yhp_char', null);
+  if (old && !Object.keys(state.chars).length && old.server?.type_game) { state.chars[old.server.type_game] = old; save(LS.chars, state.chars); }
+  renderGames(); refresh();
+  if (state.user) { connectSocket(); loadAccounts().then(() => { if (h) openAccount(); }); }
+})();
