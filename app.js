@@ -352,9 +352,11 @@ async function openDetail(x) {
     ${cat === 'weapon' ? '<div id="wInfo"></div>' : ''}
     ${cat === 'relic' && x._set && x._set !== '0' ? `<h4>Bộ: ${esc(setName(x._set))}</h4>${bonusHtml(x._set)}` : ''}
     ${x.desc || x.desc2 ? `<div class="desc">${esc(cleanText(x.desc || x.desc2))}</div>` : ''}
-    <h4>Lệnh</h4><div id="formBox" class="dim">Đang tải cú pháp lệnh…</div>`);
+    <h4>Lệnh</h4><div id="formBox" class="dim">Đang tải cú pháp lệnh…</div>
+    ${cat === 'avatar' ? '<div id="aInfo"></div>' : ''}`);
   body.querySelector('#btnCopyId').onclick = () => copy(String(x.id));
   if (cat === 'weapon') weaponInfo(body.querySelector('#wInfo'), g, x.id);
+  if (cat === 'avatar') import('./skills.js').then(m => m.avatarInfo(body.querySelector('#aInfo'), g, x.id, state.lang)).catch(() => {});
   try {
     const cmds = await getCommands(g);
     if (g === 1 && cat === 'avatar') return genshinAvatar(body, x, cmds);

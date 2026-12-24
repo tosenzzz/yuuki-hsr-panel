@@ -119,3 +119,18 @@ ol { padding-left: 20px; margin: 6px 0; } li { margin: 4px 0; }
 .card.set .sb > div { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .wstats { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; margin-top: 10px; }
 .wstats b { color: #e6c27a; }
+
+/* Kỹ năng / cung mệnh / tinh hồn */
+#aInfo { margin-top: 6px; }
+.skill { background: var(--card); border: 1px solid var(--line); border-radius: 10px; margin: 6px 0; }
+.skill summary { display: flex; align-items: center; gap: 10px; padding: 8px 10px; cursor: pointer; list-style: none; font-size: 14px; }
+.skill summary::-webkit-details-marker { display: none; }
+.skill summary > span { flex: 1; min-width: 0; }
+.skill summary img { width: 34px; height: 34px; border-radius: 50%; background: #0006; flex: 0 0 auto; object-fit: contain; }
+.skill select.lv { flex: 0 0 auto; width: auto !important; max-width: 76px; font-size: 12px; padding: 2px 4px; min-height: 28px; }
+.skill[open] summary { border-bottom: 1px solid var(--line); }
+.skbody { padding: 8px 12px 10px; font-size: 13px; color: #c7cad4; line-height: 1.5; display: flex; flex-direction: column; gap: 6px; }
+.sktab { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+.sktab td { padding: 3px 0; border-bottom: 1px dashed var(--line); }
+.sktab td:last-child { text-align: right; color: var(--fg); padding-left: 10px; }
+#aInfo .src { font-size: 11px; margin-top: 8px; }
