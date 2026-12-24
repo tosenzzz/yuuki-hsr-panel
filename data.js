@@ -39,6 +39,7 @@ export const CATS = {
     { id: 'relic', label: 'Thánh di vật', type: T.RELIC },
     { id: 'item', label: 'Vật phẩm', type: T.ITEM },
     { id: 'monster', label: 'Quái vật', type: T.MONSTER },
+    { id: 'team', label: 'Đội hình' },
     { id: 'cmd', label: 'Lệnh khác' },
   ],
   2: [
@@ -47,6 +48,7 @@ export const CATS = {
     { id: 'relic', label: 'Di vật', type: T.RELIC },
     { id: 'item', label: 'Vật phẩm', type: T.ITEM },
     { id: 'monster', label: 'Quái vật', type: T.MONSTER },
+    { id: 'team', label: 'Đội hình' },
     { id: 'cmd', label: 'Lệnh khác' },
   ],
 };

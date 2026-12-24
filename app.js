@@ -1,5 +1,6 @@
 import { GAMES, T, ELEMENT, ELEMENT_COLOR, WEAPON_TYPE, RELIC_SLOT, MONSTER_TYPE, CATS, ITEM_GROUPS, isJunk, LIST_PARAM, GI_RELIC, isStella } from './data.js';
 import { RELIC_SETS } from './relic_sets.js';
+import { TEAMS } from './teams.js';
 
 const API = 'https://api.yuuki.me';
 const BOOK = `${API}/book`;
@@ -7,7 +8,7 @@ const CMD_JSON = 'https://ps.yuuki.me/json';
 const DEFAULT_API_GAME = { 1: 2, 2: 2 }; // Genshin: Grasscutter (file lệnh 2), Star Rail: LunarCore (2)
 const SEND_GAP = 7000;                    // trang gốc cũng chờ ~7s giữa các lệnh
 const PAGE = 60;
-const LS = { user: 'yhp_user', chars: 'yhp_chars', game: 'yhp_game', lang: 'yhp_lang', log: 'yhp_log' };
+const LS = { user: 'yhp_user', chars: 'yhp_chars', game: 'yhp_game', lang: 'yhp_lang', log: 'yhp_log', owned: 'yhp_owned' };
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -24,6 +25,7 @@ const state = {
   user: load(LS.user, null),
   accounts: [],               // nhân vật có UID
   chars: load(LS.chars, {}),  // nhân vật đang chọn theo game
+  owned: load(LS.owned, {}),  // tướng đang có (tự đánh dấu) theo game: { 1: [id…], 2: [id…] }
   list: [], shown: 0,
   log: load(LS.log, []), unread: 0,
 };
@@ -31,10 +33,10 @@ const cache = new Map();
 let socket = null;
 
 // ============ fetch dữ liệu ============
-async function getData(game, type) {
-  const key = `${game}:${type}:${state.lang}`;
+async function getData(game, type, lang = state.lang) {
+  const key = `${game}:${type}:${lang}`;
   if (!cache.has(key)) {
-    cache.set(key, fetch(`${BOOK}/item?game=${game}&type=${type}&lang=${state.lang}`).then(r => r.json()).then(j => {
+    cache.set(key, fetch(`${BOOK}/item?game=${game}&type=${type}&lang=${lang}`).then(r => r.json()).then(j => {
       if (j.retcode !== 200) throw new Error(j.message || 'retcode ' + j.retcode);
       return j.data || [];
     }).catch(e => { cache.delete(key); throw e; }));
@@ -92,6 +94,7 @@ async function refresh() {
   $('q').parentElement.hidden = cat.id === 'cmd';
   $('filters').innerHTML = ''; $('grid').innerHTML = ''; $('count').textContent = 'Đang tải…';
   if (cat.id === 'cmd') return renderCommands();
+  if (cat.id === 'team') return renderTeams();
   const token = fkey() + state.lang; refresh.token = token;
   try {
     let d = await getData(state.game, cat.type);
@@ -187,12 +190,14 @@ $('filters').onclick = e => {
   const b = e.target.closest('.chip'); if (!b) return;
   const f = F(), k = b.dataset.k, v = b.dataset.v;
   if (v === '') delete f[k]; else f[k] = v;
+  if (state.cat === 'team') return renderTeams();
   const sx = [...$('filters').querySelectorAll('.chips')].map(c => c.scrollLeft);
   renderFilters();
   [...$('filters').querySelectorAll('.chips')].forEach((c, i) => c.scrollLeft = sx[i] || 0);
   applyFilters();
 };
 function applyFilters() {
+  if (state.cat === 'team') return renderTeams();
   const f = F(), q = norm($('q').value.trim());
   const eq = (a, b) => b == null || String(a) === String(b);
   // Genshin: chưa chọn bộ → lưới các bộ (tìm theo tên bộ); tìm bằng số ID thì vẫn ra từng món
@@ -338,8 +343,8 @@ async function buildForm(root, cmd, ctx) {
 }
 
 // ============ chi tiết 1 mục ============
-async function openDetail(x) {
-  const g = state.game, cat = state.cat;
+async function openDetail(x, cat = state.cat) {
+  const g = state.game;
   const info = [];
   if (x.elementType != null && ELEMENT[g][x.elementType]) info.push(ELEMENT[g][x.elementType]);
   if (x.weaponType != null && WEAPON_TYPE[g][x.weaponType]) info.push(WEAPON_TYPE[g][x.weaponType]);
@@ -355,6 +360,12 @@ async function openDetail(x) {
     <h4>Lệnh</h4><div id="formBox" class="dim">Đang tải cú pháp lệnh…</div>
     ${cat === 'avatar' ? '<div id="aInfo"></div>' : ''}`);
   body.querySelector('#btnCopyId').onclick = () => copy(String(x.id));
+  if (cat === 'avatar') {
+    const b = document.createElement('button'); b.className = 'ghost sm';
+    const paint = () => b.textContent = isOwned(g, x.id) ? '✓ Đã có' : '+ Đánh dấu đã có';
+    paint(); b.onclick = () => { setOwned(g, [x.id], !isOwned(g, x.id)); paint(); if (state.cat === 'team') renderTeams(); };
+    body.querySelector('#btnCopyId').after(' ', b);
+  }
   if (cat === 'weapon') weaponInfo(body.querySelector('#wInfo'), g, x.id);
   if (cat === 'avatar') import('./skills.js').then(m => m.avatarInfo(body.querySelector('#aInfo'), g, x.id, state.lang)).catch(() => {});
   try {
@@ -405,11 +416,11 @@ async function genshinAvatar(body, x, cmds) {
   if (stella) box.insertAdjacentHTML('beforeend', `<h4>Cung mệnh</h4><div class="row"><span class="dim" style="flex:1">${esc(stella.name)} (ID <code>${stella.id}</code>)</span>
     ${[1, 6].map(n => `<button class="sm ghost" data-quick="${esc(composeQuick(cmd, stella.id, n))}">+${n}</button>`).join('')}</div>`);
 }
-function composeQuick(cmd, id, qty) {
+function composeQuick(cmd, id, qty, listType = 'itemList') {
   let s = cmd.value, bound = false;
   cmd.params.forEach(p => {
     let v;
-    if (p.type === 'itemList' && !bound) { bound = true; v = String(id); }
+    if (p.type === listType && !bound) { bound = true; v = String(id); }
     else if (p.type === 'select') v = selectDefault(p);
     else if (/s-x/.test(p.format) || /quantity|amount|number/i.test(p.label || '')) v = String(qty);
     else if (p.type === 'range') v = String(p.value ?? '');
@@ -417,6 +428,112 @@ function composeQuick(cmd, id, qty) {
     if (v !== '') s += fmt(p, v);
   });
   return s;
+}
+
+
+// ============ tab "Đội hình" ============
+// Tướng đang có do người dùng tự đánh dấu (server private không có API liệt kê tướng của tài khoản).
+const ownedSet = g => new Set(state.owned[g] || []);
+const isOwned = (g, id) => (state.owned[g] || []).includes(id);
+function setOwned(g, ids, on) {
+  const s = ownedSet(g); ids.forEach(id => on ? s.add(id) : s.delete(id));
+  state.owned[g] = [...s]; save(LS.owned, state.owned);
+}
+// TEAMS dùng tên EN → đổi sang ID qua danh sách EN (dữ liệu hiển thị vẫn theo ngôn ngữ đang chọn)
+async function teamData(g) {
+  const [en, cur] = await Promise.all([getData(g, T.AVATAR, 'EN'), getData(g, T.AVATAR)]);
+  const byName = new Map(en.map(x => [x.name, x.id]));
+  const byId = new Map(cur.map(x => [x.id, x.name && /<|\\n/.test(x.name) ? { ...x, name: cleanText(x.name).replace(/\n/g, ' ') } : x]));
+  const teams = TEAMS[g].map((t, i) => ({ ...t, i, slots: t.slots.map(s => s.split('|').map(n => /^\d+$/.test(n) ? +n : byName.get(n)).filter(id => byId.has(id))) }));
+  return { teams, byId };
+}
+// mỗi tướng chỉ lấp 1 ô (vd. Silver Wolf là phương án của 2 ô Acheron)
+function teamPicks(t, own) {
+  const used = new Set();
+  const picks = t.slots.map(alts => { const o = alts.find(id => own.has(id) && !used.has(id)); if (o != null) used.add(o); return { owned: o != null, id: o, alts }; });
+  picks.forEach(p => { if (p.id == null) { p.id = p.alts.find(id => !used.has(id)) ?? p.alts[0]; used.add(p.id); } });
+  return picks;
+}
+let teamCtx = null;
+async function renderTeams() {
+  const g = state.game, f = F(), q = norm($('q').value.trim());
+  const token = 'team' + g + state.lang; renderTeams.token = token;
+  let d; try { d = await teamData(g); } catch (e) { $('count').innerHTML = `<span class="err">Lỗi tải dữ liệu: ${esc(e.message)}</span>`; return; }
+  if (renderTeams.token !== token || state.cat !== 'team' || state.game !== g) return;
+  const own = ownedSet(g), { teams, byId } = d;
+  const nm = id => byId.get(id)?.name || id;
+  const rows = teams.map(t => { const picks = teamPicks(t, own); return { t, picks, miss: picks.filter(p => !p.owned).length }; });
+  const full = rows.filter(r => !r.miss).length, one = rows.filter(r => r.miss <= 1).length;
+  $('filters').innerHTML = chipRow('Trạng thái', 'st', [['full', `Đủ tướng <span class="dim">${full}</span>`], ['one', `Thiếu tối đa 1 <span class="dim">${one}</span>`]]);
+  const list = rows.filter(r => (f.st !== 'full' || !r.miss) && (f.st !== 'one' || r.miss <= 1) &&
+    (!q || norm(r.t.name + ' ' + r.t.tag).includes(q) || r.t.slots.flat().some(id => norm(nm(id)).includes(q))))
+    .sort((a, b) => a.miss - b.miss || a.t.i - b.t.i);
+  teamCtx = { g, rows: list, byId };
+  state.list = []; state.shown = 0;
+  const nOwn = [...own].filter(id => byId.has(id)).length;
+  $('count').textContent = `${list.length} đội`;
+  $('grid').innerHTML = `<div class="teamwrap">
+    <div class="ownbar"><span>Tướng của tôi: <b>${nOwn}</b> / ${byId.size}</span><button class="sm" id="btnOwned">Chọn tướng của tôi</button></div>
+    ${nOwn ? '' : '<div class="hint">Chưa đánh dấu tướng nào. Bấm <b>Chọn tướng của tôi</b> để tick những tướng đang có, các đội sẽ được xếp theo số tướng còn thiếu.</div>'}
+    <div class="teams">${list.map((r, k) => `<div class="team">
+      <div class="th"><b>${esc(r.t.name)}</b><span class="dim">${esc(r.t.tag)}</span><span class="miss ${r.miss ? '' : 'ok'}">${r.miss ? `Thiếu ${r.miss}` : 'Đủ ✓'}</span></div>
+      <div class="tm">${r.picks.map(p => { const x = byId.get(p.id) || { name: String(p.id) };
+        const alt = p.alts.filter(id => id !== p.id).map(nm);
+        return `<div class="mem ${p.owned ? '' : 'no'}" data-av="${p.id}">${icon(x)}<div class="nm">${esc(x.name)}</div>${alt.length ? `<div class="alt">hoặc ${esc(alt.join(', '))}</div>` : ''}</div>`; }).join('')}</div>
+      ${r.t.note ? `<div class="dim note">${esc(r.t.note)}</div>` : ''}
+      ${r.miss ? `<div class="row"><button class="sm ghost" data-give="${k}">Give ${r.miss} tướng thiếu</button></div>` : ''}
+    </div>`).join('') || '<div class="empty">Không có đội phù hợp</div>'}</div>
+    <div class="dim src">Đội hình soạn sẵn theo meta (GI 6.x / HSR 3.x). Ô có "hoặc" là tướng thay thế được.</div>
+  </div>`;
+}
+$('grid').addEventListener('click', e => {
+  if (state.cat !== 'team' || !teamCtx) return;
+  if (e.target.id === 'btnOwned') return openOwnedPicker();
+  const m = e.target.closest('[data-av]'); if (m) { const x = teamCtx.byId.get(+m.dataset.av); return x && openDetail(x, 'avatar'); }
+  const gb = e.target.closest('[data-give]'); if (gb) giveMissing(teamCtx.rows[+gb.dataset.give]);
+});
+async function giveMissing(r) {
+  const g = state.game;
+  if (!state.user) { toast('Chưa đăng nhập'); return openAccount(); }
+  if (!state.chars[g]) { toast(`Chọn nhân vật ${GAMES[g].short} trước`); return openAccount(); }
+  try {
+    const cmds = await getCommands(g), out = [];
+    for (const p of r.picks.filter(p => !p.owned)) {
+      const x = teamCtx.byId.get(p.id);
+      if (g === 1) {   // Genshin: give item thẻ nhân vật
+        const card = await genshinCard(x), cmd = pickCommand(cmds, 'item');
+        if (card && cmd) out.push([p.id, composeQuick(cmd, card.id, 1)]);
+      } else {
+        const cmd = pickCommand(cmds, 'avatar');
+        if (cmd) out.push([p.id, composeQuick(cmd, p.id, 1, LIST_PARAM.avatar)]);
+      }
+    }
+    if (!out.length) return toast('Không ghép được lệnh cho tướng thiếu');
+    if (!confirm(`Gửi ${out.length} lệnh cho Yuuki Bot?\n\n${out.map(o => o[1]).join('\n')}`)) return;
+    out.forEach(o => enqueue(o[1], g));
+    setOwned(g, out.map(o => o[0]), true);
+    toast(`Đã xếp hàng ${out.length} lệnh, đánh dấu là đã có`);
+    renderTeams();
+  } catch (e) { toast('Lỗi: ' + e.message); }
+}
+async function openOwnedPicker() {
+  const g = state.game;
+  const list = (await getData(g, T.AVATAR)).filter(x => !isJunk(x) && x.icon)
+    .sort((a, b) => (b.starType || 0) - (a.starType || 0) || String(a.name).localeCompare(String(b.name)));
+  const own = ownedSet(g);
+  const body = openSheet(`<h3>Tướng của tôi · ${esc(GAMES[g].short)}</h3>
+    <div class="dim">Chạm để đánh dấu tướng đang có. Chỉ lưu trên trình duyệt này.</div>
+    <div class="row" style="margin:8px 0"><input id="ownQ" placeholder="Tìm tên…" autocomplete="off" style="flex:1"><button class="ghost sm" id="ownAll">Chọn hết</button><button class="ghost sm" id="ownNone">Bỏ hết</button></div>
+    <div class="dim" id="ownCount"></div>
+    <div class="owngrid">${list.map(x => `<div class="own ${own.has(x.id) ? 'on' : ''}" data-id="${x.id}" data-n="${esc(norm(x.name))}">${icon(x)}<span>${esc(cleanText(x.name))}</span></div>`).join('')}</div>`,
+    () => { if (state.cat === 'team') renderTeams(); });
+  const count = () => body.querySelector('#ownCount').textContent = `Đã chọn ${body.querySelectorAll('.own.on').length} / ${list.length}`;
+  count();
+  body.querySelector('.owngrid').onclick = e => { const c = e.target.closest('.own'); if (!c) return; const on = !c.classList.contains('on'); c.classList.toggle('on', on); setOwned(g, [+c.dataset.id], on); count(); };
+  body.querySelector('#ownQ').oninput = e => { const q = norm(e.target.value.trim()); body.querySelectorAll('.own').forEach(c => c.hidden = !!q && !c.dataset.n.includes(q)); };
+  const bulk = on => { const vis = [...body.querySelectorAll('.own')].filter(c => !c.hidden); vis.forEach(c => c.classList.toggle('on', on)); setOwned(g, vis.map(c => +c.dataset.id), on); count(); };
+  body.querySelector('#ownAll').onclick = () => bulk(true);
+  body.querySelector('#ownNone').onclick = () => bulk(false);
 }
 
 // ============ tab "Lệnh khác" ============
