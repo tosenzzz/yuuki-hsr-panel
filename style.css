@@ -160,3 +160,6 @@ ol { padding-left: 20px; margin: 6px 0; } li { margin: 4px 0; }
 .own.on .ic { opacity: 1; filter: none; }
 @media (max-width: 420px) { .teams { grid-template-columns: 1fr; } .mem .ic, .mem .ph { width: 48px; height: 48px; } }
 .team .srcb { opacity: .7; font-size: 11px; white-space: nowrap; }
+.team .how { font-size: 12.5px; color: #c7cad4; line-height: 1.5; }
+.team .how summary { cursor: pointer; color: var(--acc); font-size: 12.5px; }
+.team .how > div { margin-top: 4px; padding: 6px 8px; background: #0003; border-radius: 8px; }

@@ -1,6 +1,7 @@
 import { GAMES, T, ELEMENT, ELEMENT_COLOR, WEAPON_TYPE, RELIC_SLOT, MONSTER_TYPE, CATS, ITEM_GROUPS, isJunk, LIST_PARAM, GI_RELIC, isStella } from './data.js';
 import { RELIC_SETS } from './relic_sets.js';
 import { TEAMS } from './teams.js';
+import { TEAM_HOW } from './team_how.js';
 
 const API = 'https://api.yuuki.me';
 const BOOK = `${API}/book`;
@@ -481,6 +482,7 @@ async function renderTeams() {
         const alt = p.alts.filter(id => id !== p.id).map(nm);
         return `<div class="mem ${p.owned ? '' : 'no'}" data-av="${p.id}">${icon(x)}<div class="nm">${esc(x.name)}</div>${alt.length ? `<div class="alt">hoặc ${esc(alt.join(', '))}</div>` : ''}</div>`; }).join('')}</div>
       ${r.t.note || r.t.src ? `<div class="dim note">${esc(r.t.note || '')}${r.t.src ? ` <span class="srcb">· ${esc(r.t.src)}</span>` : ''}</div>` : ''}
+      ${TEAM_HOW[g]?.[r.t.name] ? `<details class="how"><summary>Cách vận hành</summary><div>${esc(TEAM_HOW[g][r.t.name])}</div></details>` : ''}
       ${r.miss ? `<div class="row"><button class="sm ghost" data-give="${k}">Give ${r.miss} tướng thiếu</button></div>` : ''}
     </div>`).join('') || '<div class="empty">Không có đội phù hợp</div>'}</div>
     <div class="dim src">Đội hình tổng hợp từ các trang hướng dẫn (Game8, Prydwen, KQM, genshin.gg…). Ô có "hoặc" là tướng thay thế được.</div>
