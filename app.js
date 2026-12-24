@@ -442,7 +442,7 @@ function setOwned(g, ids, on) {
 // TEAMS dùng tên EN → đổi sang ID qua danh sách EN (dữ liệu hiển thị vẫn theo ngôn ngữ đang chọn)
 async function teamData(g) {
   const [en, cur] = await Promise.all([getData(g, T.AVATAR, 'EN'), getData(g, T.AVATAR)]);
-  const byName = new Map(en.map(x => [x.name, x.id]));
+  const byName = new Map(en.map(x => [cleanText(x.name).trim(), x.id]));   // vd. "Silver Wolf LV.<unbreak>999</unbreak>"
   const byId = new Map(cur.map(x => [x.id, x.name && /<|\\n/.test(x.name) ? { ...x, name: cleanText(x.name).replace(/\n/g, ' ') } : x]));
   const teams = TEAMS[g].map((t, i) => ({ ...t, i, slots: t.slots.map(s => s.split('|').map(n => /^\d+$/.test(n) ? +n : byName.get(n)).filter(id => byId.has(id))) }));
   return { teams, byId };
@@ -480,10 +480,10 @@ async function renderTeams() {
       <div class="tm">${r.picks.map(p => { const x = byId.get(p.id) || { name: String(p.id) };
         const alt = p.alts.filter(id => id !== p.id).map(nm);
         return `<div class="mem ${p.owned ? '' : 'no'}" data-av="${p.id}">${icon(x)}<div class="nm">${esc(x.name)}</div>${alt.length ? `<div class="alt">hoặc ${esc(alt.join(', '))}</div>` : ''}</div>`; }).join('')}</div>
-      ${r.t.note ? `<div class="dim note">${esc(r.t.note)}</div>` : ''}
+      ${r.t.note || r.t.src ? `<div class="dim note">${esc(r.t.note || '')}${r.t.src ? ` <span class="srcb">· ${esc(r.t.src)}</span>` : ''}</div>` : ''}
       ${r.miss ? `<div class="row"><button class="sm ghost" data-give="${k}">Give ${r.miss} tướng thiếu</button></div>` : ''}
     </div>`).join('') || '<div class="empty">Không có đội phù hợp</div>'}</div>
-    <div class="dim src">Đội hình soạn sẵn theo meta (GI 6.x / HSR 3.x). Ô có "hoặc" là tướng thay thế được.</div>
+    <div class="dim src">Đội hình tổng hợp từ các trang hướng dẫn (Game8, Prydwen, KQM, genshin.gg…). Ô có "hoặc" là tướng thay thế được.</div>
   </div>`;
 }
 $('grid').addEventListener('click', e => {

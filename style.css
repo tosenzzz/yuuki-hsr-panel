@@ -159,3 +159,4 @@ ol { padding-left: 20px; margin: 6px 0; } li { margin: 4px 0; }
 .own.on { border-color: var(--acc); background: var(--acc2); }
 .own.on .ic { opacity: 1; filter: none; }
 @media (max-width: 420px) { .teams { grid-template-columns: 1fr; } .mem .ic, .mem .ph { width: 48px; height: 48px; } }
+.team .srcb { opacity: .7; font-size: 11px; white-space: nowrap; }
