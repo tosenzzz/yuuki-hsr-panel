@@ -50,7 +50,10 @@ const giParams = (s, vals) => String(s).replace(/\{param(\d+):([^}]+)\}/g, (_, n
 });
 
 const lvSelect = (max, def) => `<select class="lv">${Array.from({ length: max }, (_, i) => `<option value="${i + 1}"${i + 1 === def ? ' selected' : ''}>Lv${i + 1}</option>`).join('')}</select>`;
-const skillCard = (img, name, tag, body, lvHtml = '') => `<details class="skill"><summary>${img ? `<img src="${img}" loading="lazy" alt="">` : ''}<span><b>${esc(name)}</b>${tag ? `<span class="dim"> · ${esc(tag)}</span>` : ''}</span>${lvHtml}</summary><div class="skbody">${body}</div></details>`;
+// tô màu loại kỹ năng: Chiến Kỹ / Tuyệt Kỹ / Thiên Phú (cả tên EN)
+const SK_CLS = [[/^(chiến kỹ|skill)$/i, 'sk-e'], [/^(tuyệt kỹ|ultimate)$/i, 'sk-q'], [/^(thiên phú|talent)$/i, 'sk-t']];
+const skTag = tag => String(tag).split(' · ').map(p => { const c = SK_CLS.find(([re]) => re.test(p.trim()))?.[1]; return c ? `<span class="${c}">${esc(p)}</span>` : esc(p); }).join(' · ');
+const skillCard = (img, name, tag, body, lvHtml = '') => `<details class="skill"><summary>${img ? `<img src="${img}" loading="lazy" alt="">` : ''}<span><b>${esc(name)}</b>${tag ? `<span class="dim"> · ${skTag(tag)}</span>` : ''}</span>${lvHtml}</summary><div class="skbody">${body}</div></details>`;
 
 // ---------- Genshin ----------
 const GI_TYPE = { 0: 'Kỹ năng', 1: 'Kỹ năng Nộ', 2: 'Thiên phú' };

@@ -129,6 +129,9 @@ const setOf = x => { const k = (x.icon || '').match(/(?:UI_RelicIcon|IconRelic)_
 const setName = k => k === '0' ? 'Khác (không rõ bộ)' : SETS()[k][state.lang === 'VI' ? 'vi' : 'en'];
 const bonusHtml = k => SETS()[k] ? `<div class="setbonus">${SETS()[k].bonus.map(b =>
   `<div><b>${b.n} món</b> ${esc(state.lang === 'VI' ? b.vi : b.en)}</div>`).join('')}</div>` : '';
+// sắp xếp chung: sao giảm dần, rồi ID tăng dần
+const byStarId = (a, b) => (b.starType || 0) - (a.starType || 0) || a.id - b.id;
+const topStar = xs => Math.max(...xs.map(x => x.starType || 0));
 const useSets = () => state.cat === 'relic';
 function renderSets(q) {
   const f = F(), by = new Map();
@@ -139,7 +142,7 @@ function renderSets(q) {
     (by.get(x._set) || by.set(x._set, []).get(x._set)).push(x);
   }
   const sets = [...by.entries()].filter(([k]) => !q || norm(setName(k)).includes(q) || norm(SETS()[k]?.en || '').includes(q))
-    .sort(([a], [b]) => (a === '0') - (b === '0') || (SETS()[b]?.sort ?? 0) - (SETS()[a]?.sort ?? 0));
+    .sort(([a, xa], [b, xb]) => (a === '0') - (b === '0') || topStar(xb) - topStar(xa) || Math.min(...xa.map(x => x.id)) - Math.min(...xb.map(x => x.id)));
   $('count').textContent = `${sets.length} bộ`;
   $('grid').innerHTML = sets.length ? sets.map(([k, xs]) => {
     const top = Math.max(...xs.map(x => x.starType || 0));
@@ -207,7 +210,7 @@ function applyFilters() {
   state.list = raw.filter(x => (f.junk || !x._junk) && eq(x._g, f.grp) && eq(x.elementType, f.elem) && eq(x.weaponType, f.wt) &&
     eq(x.equipType, f.slot) && eq(x.typeMonster, f.mt) && eq(x.starType, f.star) && eq(x._set, setF) &&
     (!q || String(x.id) === q || norm(x.name).includes(q)));
-  if (state.cat !== 'item' && state.cat !== 'monster') state.list.sort((a, b) => (b.starType || 0) - (a.starType || 0) || (setF ? a.equipType - b.equipType : 0) || a.id - b.id);
+  state.list.sort(byStarId);
   $('count').textContent = `${state.list.length} mục`;
   state.shown = 0; $('grid').innerHTML = setF ? `<div class="sethead"><button class="ghost sm" id="setBack">← Các bộ</button><b>${esc(setName(setF))}</b>${bonusHtml(setF)}</div>` : '';
   if (!state.list.length) $('grid').innerHTML = '<div class="empty">Không có kết quả</div>';
@@ -358,7 +361,8 @@ async function openDetail(x, cat = state.cat) {
     ${cat === 'weapon' ? '<div id="wInfo"></div>' : ''}
     ${cat === 'relic' && x._set && x._set !== '0' ? `<h4>Bộ: ${esc(setName(x._set))}</h4>${bonusHtml(x._set)}` : ''}
     ${x.desc || x.desc2 ? `<div class="desc">${esc(cleanText(x.desc || x.desc2))}</div>` : ''}
-    <h4>Lệnh</h4><div id="formBox" class="dim">Đang tải cú pháp lệnh…</div>
+    ${cat === 'avatar' || cat === 'weapon' ? '<details class="cmdsec"><summary>Lệnh</summary><div id="formBox" class="dim">Đang tải cú pháp lệnh…</div></details>'
+      : '<h4>Lệnh</h4><div id="formBox" class="dim">Đang tải cú pháp lệnh…</div>'}
     ${cat === 'avatar' ? '<div id="aInfo"></div>' : ''}`);
   body.querySelector('#btnCopyId').onclick = () => copy(String(x.id));
   if (cat === 'avatar') {
@@ -521,7 +525,7 @@ async function giveMissing(r) {
 async function openOwnedPicker() {
   const g = state.game;
   const list = (await getData(g, T.AVATAR)).filter(x => !isJunk(x) && x.icon)
-    .sort((a, b) => (b.starType || 0) - (a.starType || 0) || a.id - b.id);
+    .sort(byStarId);
   const own = ownedSet(g);
   const body = openSheet(`<h3>Tướng của tôi · ${esc(GAMES[g].short)}</h3>
     <div class="dim">Chạm để đánh dấu tướng đang có. Chỉ lưu trên trình duyệt này.</div>
