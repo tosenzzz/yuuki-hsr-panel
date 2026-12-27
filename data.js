@@ -34,21 +34,21 @@ export const MONSTER_TYPE = { 1: 'Thường', 2: 'Boss', 3: 'Động vật', 4: 
 // Tên category theo game
 export const CATS = {
   1: [
+    { id: 'team', label: 'Đội hình' },
+    { id: 'item', label: 'Vật phẩm', type: T.ITEM },
     { id: 'avatar', label: 'Nhân vật', type: T.AVATAR },
     { id: 'weapon', label: 'Vũ khí', type: T.WEAPON },
     { id: 'relic', label: 'Thánh di vật', type: T.RELIC },
-    { id: 'item', label: 'Vật phẩm', type: T.ITEM },
     { id: 'monster', label: 'Quái vật', type: T.MONSTER },
-    { id: 'team', label: 'Đội hình' },
     { id: 'cmd', label: 'Lệnh khác' },
   ],
   2: [
+    { id: 'team', label: 'Đội hình' },
+    { id: 'item', label: 'Vật phẩm', type: T.ITEM },
     { id: 'avatar', label: 'Nhân vật', type: T.AVATAR },
     { id: 'weapon', label: 'Light Cone', type: T.WEAPON },
     { id: 'relic', label: 'Di vật', type: T.RELIC },
-    { id: 'item', label: 'Vật phẩm', type: T.ITEM },
     { id: 'monster', label: 'Quái vật', type: T.MONSTER },
-    { id: 'team', label: 'Đội hình' },
     { id: 'cmd', label: 'Lệnh khác' },
   ],
 };

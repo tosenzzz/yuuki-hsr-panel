@@ -20,7 +20,7 @@ const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 
 const state = {
   game: load(LS.game, 2),
-  cat: 'avatar',
+  cat: 'team',
   lang: load(LS.lang, 'EN'),
   f: {},                      // bộ lọc theo `${game}:${cat}`
   user: load(LS.user, null),
@@ -207,7 +207,7 @@ function applyFilters() {
   state.list = raw.filter(x => (f.junk || !x._junk) && eq(x._g, f.grp) && eq(x.elementType, f.elem) && eq(x.weaponType, f.wt) &&
     eq(x.equipType, f.slot) && eq(x.typeMonster, f.mt) && eq(x.starType, f.star) && eq(x._set, setF) &&
     (!q || String(x.id) === q || norm(x.name).includes(q)));
-  if (state.cat !== 'item' && state.cat !== 'monster') state.list.sort((a, b) => (b.starType || 0) - (a.starType || 0) || (setF ? a.equipType - b.equipType : 0));
+  if (state.cat !== 'item' && state.cat !== 'monster') state.list.sort((a, b) => (b.starType || 0) - (a.starType || 0) || (setF ? a.equipType - b.equipType : 0) || a.id - b.id);
   $('count').textContent = `${state.list.length} mục`;
   state.shown = 0; $('grid').innerHTML = setF ? `<div class="sethead"><button class="ghost sm" id="setBack">← Các bộ</button><b>${esc(setName(setF))}</b>${bonusHtml(setF)}</div>` : '';
   if (!state.list.length) $('grid').innerHTML = '<div class="empty">Không có kết quả</div>';
@@ -521,7 +521,7 @@ async function giveMissing(r) {
 async function openOwnedPicker() {
   const g = state.game;
   const list = (await getData(g, T.AVATAR)).filter(x => !isJunk(x) && x.icon)
-    .sort((a, b) => (b.starType || 0) - (a.starType || 0) || String(a.name).localeCompare(String(b.name)));
+    .sort((a, b) => (b.starType || 0) - (a.starType || 0) || a.id - b.id);
   const own = ownedSet(g);
   const body = openSheet(`<h3>Tướng của tôi · ${esc(GAMES[g].short)}</h3>
     <div class="dim">Chạm để đánh dấu tướng đang có. Chỉ lưu trên trình duyệt này.</div>
