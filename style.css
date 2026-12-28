@@ -90,7 +90,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 8px 10px; }
 .field.inl select, .field.inl input { width: 100%; min-width: 0; padding-left: 6px; padding-right: 4px; font-size: 13px; }
 .field label { display: block; font-size: 12px; color: var(--dim); margin-bottom: 4px; }
 .range { display: flex; gap: 8px; align-items: center; }
-.range input[type=number] { width: 120px; flex: 0 0 auto; }
+.range input[type=number] { width: 100%; flex: 1 1 auto; min-width: 0; }
 .subslot { display: grid; grid-template-columns: 1fr 70px 70px; gap: 6px; }
 .subslot.nostep { grid-template-columns: 1fr 70px; }
 .preview { margin-top: 12px; }
