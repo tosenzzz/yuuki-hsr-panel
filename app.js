@@ -263,6 +263,45 @@ function pickCommand(cmds, cat) {
   return cmds.find(c => has(c) && /give|spawn|art|item|weapon|avatar/i.test(c.id)) || cmds.find(has);
 }
 
+// ============ popup chọn nhiệm vụ (Star Rail): tab → khu vực → chương → hồi, dạng timeline ============
+const missionName = m => (state.lang === 'VI' ? m[3] || m[4] : m[4] || m[3]);
+async function openMissionPicker(cur, onPick) {
+  const { MISSIONS, CHAPTERS, MISSION_TABS, MISSION_TYPES } = await import('./missions.js');
+  const VI = state.lang === 'VI', chap = new Map(CHAPTERS.map(c => [c[0], c]));
+  const tabOf = m => m[1] ? chap.get(m[1])[1] : 3;
+  const curM = MISSIONS.find(m => String(m[0]) === String(cur));
+  let tab = curM ? tabOf(curM) : 0;
+  const body = openSheet(`<h3>Chọn nhiệm vụ</h3>
+    <input id="mq" type="search" placeholder="Tìm theo tên hoặc ID…" autocomplete="off">
+    <div class="chips mtabs" style="margin:8px 0">${MISSION_TABS.map((t, k) => `<button class="chip" data-tab="${k}">${t}</button>`).join('')}</div>
+    <div id="mtl" class="mtl"></div>`);
+  // gom các nhiệm vụ liền nhau cùng tên thành 1 hồi (nhiều phần)
+  const acts = list => { const out = []; for (const m of list) { const last = out.at(-1), n = missionName(m);
+    if (last && last.name === n && last.ch === m[1] && last.type === m[2]) last.ids.push(m[0]); else out.push({ name: n, ch: m[1], type: m[2], ids: [m[0]] }); } return out; };
+  const actHtml = a => `<div class="mact"><div class="mact-n">${esc(a.name)}${a.type ? ` <span class="tag">${MISSION_TYPES[a.type]}</span>` : ''}</div>
+    <div class="mids">${a.ids.map((id, k) => `<button class="mid${String(id) === String(cur) ? ' on' : ''}" data-id="${id}">${a.ids.length > 1 ? `<b>P${k + 1}</b> ` : ''}${id}</button>`).join('')}</div></div>`;
+  const render = () => {
+    const q = norm(body.querySelector('#mq').value.trim());
+    body.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', !q && +b.dataset.tab === tab));
+    const list = q ? MISSIONS.filter(m => String(m[0]).includes(q) || norm(m[3]).includes(q) || norm(m[4]).includes(q)) : MISSIONS.filter(m => tabOf(m) === tab);
+    let h = '', stage = null, ch = null, type = null;
+    for (const a of acts(list)) {
+      if (a.ch) {
+        const c = chap.get(a.ch), st = VI ? c[2] || c[3] : c[3] || c[2];
+        if (st !== stage) { stage = st; h += `<div class="mstage">${esc(st || '—')}</div>`; ch = null; }
+        if (a.ch !== ch) { ch = a.ch; h += `<div class="mchap">${esc(VI ? c[4] || c[5] : c[5] || c[4])}</div>`; }
+      } else if (a.type !== type || stage !== null) { stage = null; type = a.type; h += `<div class="mstage">${MISSION_TYPES[a.type]}</div>`; }
+      h += actHtml(a);
+    }
+    body.querySelector('#mtl').innerHTML = h || '<div class="empty">Không có kết quả</div>';
+  };
+  body.querySelector('.mtabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (!b) return; tab = +b.dataset.tab; body.querySelector('#mq').value = ''; render(); body.scrollTop = 0; };
+  let qT; body.querySelector('#mq').oninput = () => { clearTimeout(qT); qT = setTimeout(render, 150); };
+  body.querySelector('#mtl').onclick = e => { const b = e.target.closest('[data-id]'); if (!b) return; onPick(b.dataset.id); closeSheet(); };
+  render();
+  body.querySelector('.mid.on')?.scrollIntoView({ block: 'center' });
+}
+
 // Dựng form cho 1 lệnh. ctx: { listType, entity, game }
 async function buildForm(root, cmd, ctx) {
   const vals = {}; const g = ctx.game;
@@ -305,7 +344,7 @@ async function buildForm(root, cmd, ctx) {
       case 'missionList': if (g === 2) {
         vals[i] = p.value ?? '';
         h += `<div class="field inl wide"><label>${esc(p.label || 'Mission')} (ID)</label><div class="mrow"><input type="number" data-i="${i}" value="${esc(vals[i])}" inputmode="numeric" placeholder="ID">
-          <select data-mission="${i}"><option value="">— Nhiệm vụ đã biết —</option></select></div></div>`; break;
+          <button type="button" class="ghost sm" data-mission="${i}">📜 Chọn nhiệm vụ</button></div><div class="dim mname" data-mname="${i}"></div></div>`; break;
       } // Genshin: ô nhập ID thường
       default: {
         vals[i] = p.value ?? '';
@@ -319,12 +358,11 @@ async function buildForm(root, cmd, ctx) {
     <div class="preview field"><label>Lệnh sẽ gửi (sửa được)</label><textarea id="cmdOut" rows="2" spellcheck="false" autocapitalize="off"></textarea></div>
     <div class="actions"><button class="ghost" id="btnCopyCmd">Copy</button><button id="btnSendCmd">Gửi Yuuki Bot</button></div>`;
   const out = root.querySelector('#cmdOut');
-  root.querySelectorAll('[data-mission]').forEach(async sel => {
-    const { MISSIONS, MISSION_GROUPS } = await import('./missions.js');
-    const L = state.lang === 'VI' ? 2 : 3;
-    sel.insertAdjacentHTML('beforeend', MISSION_GROUPS.map((gName, gi) => `<optgroup label="${esc(gName)}">${MISSIONS.filter(m => m[1] === gi)
-      .map(m => `<option value="${m[0]}">${esc(m[L] || m[5 - L])} · ${m[0]}</option>`).join('')}</optgroup>`).join(''));
-    sel.onchange = () => { if (!sel.value) return; const inp = root.querySelector(`input[data-i="${sel.dataset.mission}"]`); inp.value = sel.value; inp.dispatchEvent(new Event('input', { bubbles: true })); };
+  root.querySelectorAll('[data-mission]').forEach(btn => {
+    const i = btn.dataset.mission, inp = root.querySelector(`input[data-i="${i}"]`), nm = root.querySelector(`[data-mname="${i}"]`);
+    const showName = async () => { const { MISSIONS } = await import('./missions.js'); const m = MISSIONS.find(m => String(m[0]) === inp.value); nm.textContent = m ? missionName(m) : ''; };
+    inp.addEventListener('input', showName);
+    btn.onclick = () => openMissionPicker(inp.value, id => { inp.value = id; inp.dispatchEvent(new Event('input', { bubbles: true })); });
   });
   const compose = () => {
     root.querySelectorAll('[data-sub]').length && cmd.params.forEach((p, i) => {
