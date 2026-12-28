@@ -274,7 +274,7 @@ async function buildForm(root, cmd, ctx) {
       case 'range': {
         const max = gi && p.format === 's-lv' ? GI_RELIC.maxLv(star) : p.max;
         vals[i] = String(ctx.entity?._qty && p.format === 's-x' ? ctx.entity._qty : (p.value ?? p.min ?? ''));
-        h += `<div class="field inl"><label>${esc(p.label || p.type)}${p.required ? ' *' : ''}${max !== p.max ? ` <span class="dim">(tối đa ${max} với ${star}★)</span>` : ''}</label><div class="range"><input type="number" data-i="${i}" data-max="${max}" min="${p.min}" max="${max}" value="${esc(vals[i])}" inputmode="numeric"></div></div>`; break;
+        h += `<div class="field inl"><label title="${esc(p.label || p.type)}${max !== p.max ? ` (tối đa ${max})` : ''}">${esc(p.label || p.type)}${p.required ? ' *' : ''}${max !== p.max ? ` <span class="dim">(tối đa ${max} với ${star}★)</span>` : ''}</label><div class="range"><input type="number" data-i="${i}" data-max="${max}" min="${p.min}" max="${max}" value="${esc(vals[i])}" inputmode="numeric"></div></div>`; break;
       }
       case 'textoff': vals[i] = p.value || ''; h += `<div class="dim">${esc(p.label)}: <code>${esc(p.value)}</code></div>`; break;
       case 'propmainList': {
