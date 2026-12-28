@@ -84,6 +84,10 @@ main { max-width: 1200px; margin: 0 auto; padding: 8px 10px; }
 .desc { white-space: pre-wrap; font-size: 13px; color: #c7cad4; margin-top: 8px; max-height: 120px; overflow: auto; }
 .form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .form > :not(.inl) { grid-column: 1 / -1; }
+.field.inl.wide { grid-column: span 3; }
+.mrow { display: flex; gap: 6px; }
+.mrow input { flex: 0 0 34%; }
+.mrow select { flex: 1 1 auto; }
 .field.inl { min-width: 0; }
 .field.inl > label { margin: 0 0 2px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .field.inl > label .dim { display: none; }

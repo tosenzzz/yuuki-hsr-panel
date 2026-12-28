@@ -45,10 +45,19 @@ async function getData(game, type, lang = state.lang) {
   return cache.get(key);
 }
 function apiGame(game) { return state.chars[game]?.server?.api_game ?? DEFAULT_API_GAME[game]; }
+// File lệnh của Yuuki ghi /mission start|finish <ID>, server thật nhận cú pháp khác (xem /mission không tham số)
+const MISSION_ACTIONS = { finishmain: 'finishmain (hoàn thành, mainID)', accept: 'accept (nhận, mainID)', goto: 'goto (nhảy tới, mainID)', remove: 'remove (xoá, mainID)',
+  finish: 'finish (bước con, subID)', status: 'status', running: 'running', pass: 'pass', rollback: 'rollback' };
+const MISSION_NOARG = new Set(['status', 'running', 'pass', 'rollback']);
+const isMission = cmd => cmd.value === '/mission' && cmd.params?.some(p => p.type === 'missionList');
+function fixCommand(c) {
+  if (!isMission(c)) return c;
+  return { ...c, params: c.params.map(p => p.type === 'select' ? { ...p, value: 'finishmain', data: MISSION_ACTIONS } : p) };
+}
 async function getCommands(game) {
   const key = `cmd:${game}:${apiGame(game)}`;
   if (!cache.has(key)) {
-    cache.set(key, fetch(`${CMD_JSON}/${GAMES[game].slug}/command/${apiGame(game)}.json`).then(r => r.json()).then(j => Array.isArray(j) ? j : [])
+    cache.set(key, fetch(`${CMD_JSON}/${GAMES[game].slug}/command/${apiGame(game)}.json`).then(r => r.json()).then(j => Array.isArray(j) ? j.map(fixCommand) : [])
       .catch(e => { cache.delete(key); throw e; }));
   }
   return cache.get(key);
@@ -293,6 +302,11 @@ async function buildForm(root, cmd, ctx) {
           <input data-s="n" type="number" min="1" value="1" inputmode="numeric">${step ? `<input data-s="st" type="number" min="0" value="2" inputmode="numeric">` : ''}</div>`;
         h += `</div>`; break;
       }
+      case 'missionList': if (g === 2) {
+        vals[i] = p.value ?? '';
+        h += `<div class="field inl wide"><label>${esc(p.label || 'Mission')} (ID)</label><div class="mrow"><input type="number" data-i="${i}" value="${esc(vals[i])}" inputmode="numeric" placeholder="ID">
+          <select data-mission="${i}"><option value="">— Nhiệm vụ đã biết —</option></select></div></div>`; break;
+      } // Genshin: ô nhập ID thường
       default: {
         vals[i] = p.value ?? '';
         const hint = /List$/.test(p.type) ? ' (ID)' : '';
@@ -305,6 +319,13 @@ async function buildForm(root, cmd, ctx) {
     <div class="preview field"><label>Lệnh sẽ gửi (sửa được)</label><textarea id="cmdOut" rows="2" spellcheck="false" autocapitalize="off"></textarea></div>
     <div class="actions"><button class="ghost" id="btnCopyCmd">Copy</button><button id="btnSendCmd">Gửi Yuuki Bot</button></div>`;
   const out = root.querySelector('#cmdOut');
+  root.querySelectorAll('[data-mission]').forEach(async sel => {
+    const { MISSIONS, MISSION_GROUPS } = await import('./missions.js');
+    const L = state.lang === 'VI' ? 2 : 3;
+    sel.insertAdjacentHTML('beforeend', MISSION_GROUPS.map((gName, gi) => `<optgroup label="${esc(gName)}">${MISSIONS.filter(m => m[1] === gi)
+      .map(m => `<option value="${m[0]}">${esc(m[L] || m[5 - L])} · ${m[0]}</option>`).join('')}</optgroup>`).join(''));
+    sel.onchange = () => { if (!sel.value) return; const inp = root.querySelector(`input[data-i="${sel.dataset.mission}"]`); inp.value = sel.value; inp.dispatchEvent(new Event('input', { bubbles: true })); };
+  });
   const compose = () => {
     root.querySelectorAll('[data-sub]').length && cmd.params.forEach((p, i) => {
       if (p.type !== 'propSub') return;
@@ -315,7 +336,8 @@ async function buildForm(root, cmd, ctx) {
       }).filter(Boolean).join(' ');
     });
     let s = cmd.value;
-    cmd.params.forEach((p, i) => { const v = vals[i]; if (v != null && v !== '') s += fmt(p, v); });
+    const noArg = isMission(cmd) && MISSION_NOARG.has(vals[cmd.params.findIndex(p => p.type === 'select')]);
+    cmd.params.forEach((p, i) => { const v = vals[i]; if (v != null && v !== '' && !(noArg && p.type !== 'select')) s += fmt(p, v); });
     out.value = s;
     if (gi) checkRelic();
   };
