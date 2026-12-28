@@ -85,8 +85,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 8px 10px; }
 .form { display: grid; gap: 10px; }
 .field label { display: block; font-size: 12px; color: var(--dim); margin-bottom: 4px; }
 .range { display: flex; gap: 8px; align-items: center; }
-.range input[type=range] { flex: 1; min-height: 0; padding: 0; border: 0; background: transparent; accent-color: var(--acc); }
-.range input[type=number] { width: 84px; flex: 0 0 auto; }
+.range input[type=number] { width: 120px; flex: 0 0 auto; }
 .subslot { display: grid; grid-template-columns: 1fr 70px 70px; gap: 6px; }
 .subslot.nostep { grid-template-columns: 1fr 70px; }
 .preview { margin-top: 12px; }
