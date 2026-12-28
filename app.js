@@ -269,18 +269,18 @@ async function buildForm(root, cmd, ctx) {
     switch (p.type) {
       case 'select': {
         const d = selectDefault(p); vals[i] = d;
-        h += `<div class="field">${lbl}<select data-i="${i}">${Object.entries(p.data || {}).map(([k, t]) => `<option value="${esc(k)}" ${k === d ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>`; break;
+        h += `<div class="field inl">${lbl}<select data-i="${i}">${Object.entries(p.data || {}).map(([k, t]) => `<option value="${esc(k)}" ${k === d ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>`; break;
       }
       case 'range': {
         const max = gi && p.format === 's-lv' ? GI_RELIC.maxLv(star) : p.max;
         vals[i] = String(ctx.entity?._qty && p.format === 's-x' ? ctx.entity._qty : (p.value ?? p.min ?? ''));
-        h += `<div class="field">${lbl}${max !== p.max ? ` <span class="dim">(tối đa ${max} với ${star}★)</span>` : ''}<div class="range"><input type="number" data-i="${i}" data-max="${max}" min="${p.min}" max="${max}" value="${esc(vals[i])}" inputmode="numeric"></div></div>`; break;
+        h += `<div class="field inl"><label>${esc(p.label || p.type)}${p.required ? ' *' : ''}${max !== p.max ? ` <span class="dim">(tối đa ${max} với ${star}★)</span>` : ''}</label><div class="range"><input type="number" data-i="${i}" data-max="${max}" min="${p.min}" max="${max}" value="${esc(vals[i])}" inputmode="numeric"></div></div>`; break;
       }
       case 'textoff': vals[i] = p.value || ''; h += `<div class="dim">${esc(p.label)}: <code>${esc(p.value)}</code></div>`; break;
       case 'propmainList': {
         const list = mains.filter(m => (ctx.entity?.main == null || m.grup === ctx.entity.main) && (!gi || GI_RELIC.mainOk(gi.equipType, m)));
         vals[i] = list[0] ? String(list[0].id) : '';
-        h += `<div class="field">${lbl}<select data-i="${i}" data-main>${list.map(m => `<option value="${m.id}" data-key="${esc(GI_RELIC.statKey(m.name))}">${esc(m.name)}</option>`).join('')}</select></div>`; break;
+        h += `<div class="field inl">${lbl}<select data-i="${i}" data-main>${list.map(m => `<option value="${m.id}" data-key="${esc(GI_RELIC.statKey(m.name))}">${esc(m.name)}</option>`).join('')}</select></div>`; break;
       }
       case 'propSub': {
         const list = gi ? subs.filter(s => s.grup === GI_RELIC.subGroup(star) && GI_RELIC.subOk(s))
@@ -296,7 +296,7 @@ async function buildForm(root, cmd, ctx) {
       default: {
         vals[i] = p.value ?? '';
         const hint = /List$/.test(p.type) ? ' (ID)' : '';
-        h += `<div class="field"><label>${esc(p.label || p.type)}${hint}</label><input type="${p.type === 'number' ? 'number' : 'text'}" data-i="${i}" value="${esc(vals[i])}" placeholder="${esc(p.label || '')}${hint}" autocapitalize="off" spellcheck="false"></div>`;
+        h += `<div class="field inl"><label>${esc(p.label || p.type)}${hint}</label><input type="${p.type === 'number' ? 'number' : 'text'}" data-i="${i}" value="${esc(vals[i])}" placeholder="${esc(p.label || '')}${hint}" autocapitalize="off" spellcheck="false"></div>`;
       }
     }
   });
