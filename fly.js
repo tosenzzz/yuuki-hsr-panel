@@ -6,7 +6,7 @@ const I = 2147483647, N = -2147483648;
 export const PROPS = [
   [10006, 'is_flyable', 0, 1, 0, 'move', 'Mở tàu lượn (1 = có)'],
   [10048, 'player_can_dive', 0, 1, 0, 'move', 'Lặn được (Fontaine)'],
-  [10010, 'max_stamina', 0, 24000, 10000, 'move', 'Thể lực tối đa (10000 = 100, tối đa 240)'],
+  [10010, 'max_stamina', 0, 24000, 10000, 'move', 'Thể lực tối đa (0 = không tốn thể lực, 10000 = 100, tối đa 240)'],
   [10011, 'cur_persist_stamina', N, I, 10000, 'move', 'Thể lực hiện tại'],
   [10012, 'cur_temporary_stamina', N, I, 0, 'move', 'Thể lực tạm thời'],
   [10049, 'dive_max_stamina', 0, 24000, 12000, 'move', 'Thể lực lặn tối đa'],
@@ -70,11 +70,11 @@ export function renderFly(grid, { esc, enqueue, enqueueMove, game, mini }) {
     <div class="fly">
       <div class="chips fsteps">${STEPS.map(s => `<button class="chip" data-step="${s}">${s} m</button>`).join('')}</div>
       <div class="fpad">
-        <span></span><button data-mv="0,0,1">Z+</button><span></span><button class="up" data-mv="0,1,0">⬆ Lên</button>
-        <button data-mv="-1,0,0">X−</button><span class="dim fstep"></span><button data-mv="1,0,0">X+</button><span></span>
-        <span></span><button data-mv="0,0,-1">Z−</button><span></span><button class="down" data-mv="0,-1,0">⬇ Xuống</button>
+        <span></span><button data-mv="1,0,0">↑<small>X+</small></button><span></span><button class="up" data-mv="0,1,0">⬆ Lên</button>
+        <button data-mv="0,0,1">←<small>Z+</small></button><span class="dim fstep"></span><button data-mv="0,0,-1">→<small>Z−</small></button><span></span>
+        <span></span><button data-mv="-1,0,0">↓<small>X−</small></button><span></span><button class="down" data-mv="0,-1,0">⬇ Xuống</button>
       </div>
-      <div class="dim">Mỗi lần bấm gửi <code>/tp ~dx ~dy ~dz</code>. Bot xếp hàng ~7s/lệnh nên bấm liên tục sẽ được <b>gộp</b> thành 1 lệnh. Hướng X/Z theo trục map (tự thử xem hướng nào là Đông/Bắc).</div>
+      <div class="dim">Mỗi lần bấm gửi <code>/tp ~dx ~dy ~dz</code>. Bot xếp hàng ~7s/lệnh nên bấm liên tục sẽ được <b>gộp</b> thành 1 lệnh. Mũi tên theo hướng trên bản đồ (X+ lên, Z+ sang trái).</div>
     </div>`;
   if (mini) { grid.innerHTML = `<div style="grid-column:1/-1">${dpad}</div>`; bind(); return; }
 
@@ -84,11 +84,11 @@ export function renderFly(grid, { esc, enqueue, enqueueMove, game, mini }) {
     ${dpad}
     <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px">
       <button class="ghost sm" data-cmd="/setProp is_flyable 1">Mở tàu lượn</button>
-      <button class="ghost sm" data-cmd="/setProp max_stamina 24000">Thể lực 240</button>
+      <button class="ghost sm" data-cmd="/setProp max_stamina 0">Không tốn thể lực</button>
       <button class="ghost sm" data-cmd="/tp ~ ~1000 ~">Lên 1000 m để ngắm map</button>
     </div>
     <h3 style="margin:18px 0 4px">⚙ Player property</h3>
-    <div class="dim">Gửi <code>/setProp &lt;tên&gt; &lt;số&gt;</code>. Server này chỉ nhận <b>số</b> (vd <code>1</code>/<code>0</code>), không nhận <code>on/off</code>. Xem lại bằng <code>/setProp list</code>.
+    <div class="dim">Gửi <code>/setProp &lt;tên&gt; &lt;số&gt;</code>. Server này chỉ nhận <b>số</b> (vd <code>1</code>/<code>0</code>), không nhận <code>on/off</code>; <code>/prop unlimitedstamina</code>, <code>unlimitedenergy</code> không còn (thay bằng <code>max_stamina 0</code>). Xem lại bằng <code>/setProp list</code>.
       <button class="ghost sm" data-cmd="/setProp list">/setProp list</button></div>
     <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px">${SPECIAL.map(([l, c, max]) =>
       `<span class="pspec">${esc(l)} <input type="number" min="0" max="${max}" placeholder="≤${max}" data-spec="${esc(c)}"><button class="sm" data-specsend>Gửi</button></span>`).join('')}</div>

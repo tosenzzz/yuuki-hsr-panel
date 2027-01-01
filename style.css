@@ -212,3 +212,4 @@ details.cmdsec > summary { cursor: pointer; margin: 16px 0 6px; font-size: 13px;
 body.mini header, body.mini .count { display: none; }
 body.mini { padding: 6px; padding-bottom: 60px; }
 body.mini .fpad { grid-template-columns: repeat(3, 56px) 1fr; }
+.fpad small { display: block; font-size: 10px; font-weight: 500; opacity: .7; line-height: 1; }

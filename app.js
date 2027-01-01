@@ -77,6 +77,8 @@ function openSheet(html, onClose) {
 function closeSheet() { $('sheet').hidden = true; $('sheetBg').hidden = true; document.body.style.overflow = ''; const f = sheetOnClose; sheetOnClose = null; f && f(); }
 $('sheetClose').onclick = closeSheet;
 $('sheetBody').addEventListener('click', e => { const b = e.target.closest('[data-quick]'); if (b) enqueue(b.dataset.quick, state.game); }); $('sheetBg').onclick = closeSheet;
+// Chạm vào ô giá trị thì chọn hết để gõ đè (setTimeout: mobile đặt con trỏ sau focus)
+document.addEventListener('focusin', e => { const t = e.target; if (t.matches?.('input[type=number], input[type=text], input:not([type])')) setTimeout(() => { try { t.select(); } catch {} }, 0); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheet').hidden) closeSheet(); });
 
 const stars = n => n ? `<span class="stars">${'★'.repeat(Math.min(n, 5))}</span>` : '';
