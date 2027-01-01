@@ -101,10 +101,11 @@ const F = () => (state.f[fkey()] ||= {});
 let raw = [];
 async function refresh() {
   const cat = CATS[state.game].find(c => c.id === state.cat);
-  $('q').parentElement.hidden = cat.id === 'cmd';
+  $('q').parentElement.hidden = cat.id === 'cmd' || cat.id === 'fly';
   $('filters').innerHTML = ''; $('grid').innerHTML = ''; $('count').textContent = 'Đang tải…';
   if (cat.id === 'cmd') return renderCommands();
   if (cat.id === 'team') return renderTeams();
+  if (cat.id === 'fly') { $('count').textContent = ''; const { renderFly } = await import('./fly.js'); return renderFly($('grid'), { esc, enqueue, enqueueMove, game: state.game, mini: MINI }); }
   const token = fkey() + state.lang; refresh.token = token;
   try {
     let d = await getData(state.game, cat.type);
@@ -735,6 +736,7 @@ function connectSocket() {
   });
   setSock();
 }
+const MINI = new URLSearchParams(location.search).has('mini');
 const queue = { items: [], last: 0, timer: null, pauseUntil: 0 };
 function enqueue(text, game) {
   text = (text || '').trim(); if (!text) return;
@@ -746,6 +748,18 @@ function enqueue(text, game) {
   const wait = Math.max(0, queue.last + SEND_GAP - Date.now(), queue.pauseUntil - Date.now());
   toast(queue.items.length > 1 || wait > 0 ? `Đã xếp hàng (${queue.items.length}) – gửi sau ~${Math.ceil(wait / 1000) + (queue.items.length - 1) * SEND_GAP / 1000}s` : 'Đã gửi');
 }
+// Nút bay: gộp các lần bấm còn trong hàng đợi thành một lệnh /tp tương đối
+function enqueueMove(d, game) {
+  const last = queue.items.at(-1);
+  if (last?.move && last.game === game) {
+    last.move = last.move.map((v, i) => v + d[i]);
+    last.text = tpText(last.move);
+    return toast(`Gộp: ${last.text}`);
+  }
+  enqueue(tpText(d), game);
+  const it = queue.items.at(-1); if (it && it.text === tpText(d)) it.move = d;
+}
+const tpText = m => '/tp ' + m.map(v => '~' + (v || '')).join(' ');
 function pump() {
   if (queue.timer || !queue.items.length) return;
   const wait = Math.max(0, queue.last + SEND_GAP - Date.now(), queue.pauseUntil - Date.now());
@@ -791,6 +805,8 @@ $('btnLog').onclick = () => {
   // chuyển dữ liệu từ trang test cũ
   const old = load('yhp_char', null);
   if (old && !Object.keys(state.chars).length && old.server?.type_game) { state.chars[old.server.type_game] = old; save(LS.chars, state.chars); }
+  if (MINI) { document.body.classList.add('mini'); state.game = 1; state.cat = 'fly'; }
+  else if (new URLSearchParams(location.search).get('cat') === 'fly') { state.game = 1; state.cat = 'fly'; }
   renderGames(); refresh();
   if (state.user) { connectSocket(); loadAccounts().then(() => { if (h) openAccount(); }); }
 })();

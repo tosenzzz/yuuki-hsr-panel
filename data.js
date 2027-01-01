@@ -40,6 +40,7 @@ export const CATS = {
     { id: 'weapon', label: 'Vũ khí', type: T.WEAPON },
     { id: 'relic', label: 'Thánh di vật', type: T.RELIC },
     { id: 'monster', label: 'Quái vật', type: T.MONSTER },
+    { id: 'fly', label: 'Bay & Prop' },
     { id: 'cmd', label: 'Lệnh khác' },
   ],
   2: [

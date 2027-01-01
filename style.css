@@ -192,3 +192,23 @@ ol { padding-left: 20px; margin: 6px 0; } li { margin: 4px 0; }
 .sk-q { color: #ffc15e; font-weight: 600; }
 .sk-t { color: #6fdc8c; font-weight: 600; }
 details.cmdsec > summary { cursor: pointer; margin: 16px 0 6px; font-size: 13px; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; font-weight: 700; }
+
+/* tab Bay & Prop */
+.fly { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+.fsteps { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.fpad { display: grid; grid-template-columns: repeat(3, 64px) 1fr; gap: 6px; align-items: center; margin-bottom: 8px; }
+.fpad button { min-height: 52px; padding: 0; }
+.fpad .up, .fpad .down { margin-left: 12px; font-size: 16px; }
+.fpad .down { background: var(--acc2); }
+.fstep { text-align: center; }
+.plist { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.prow { display: flex; gap: 8px; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 6px; }
+.pinfo { display: flex; flex-direction: column; min-width: 0; }
+.pinfo .dim { font-size: 12px; overflow-wrap: anywhere; }
+.pact { display: flex; gap: 6px; flex: 0 0 auto; align-items: center; }
+.pact input { width: 110px; min-height: 36px; }
+.pspec { display: inline-flex; gap: 6px; align-items: center; }
+.pspec input { width: 80px; min-height: 36px; }
+body.mini header, body.mini .count { display: none; }
+body.mini { padding: 6px; padding-bottom: 60px; }
+body.mini .fpad { grid-template-columns: repeat(3, 56px) 1fr; }
