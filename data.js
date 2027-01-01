@@ -62,6 +62,11 @@ const K = id => Math.floor(id / 1000);
 // Stella Fortuna (Chòm Sao) nhận theo icon: tên đổi theo ngôn ngữ, ID thì rải 1100+/5100+/6000+
 export const isStella = x => /UI_ItemIcon_110[23]\.png$/.test(x.icon || '');
 const has = (...ids) => { const set = new Set(ids); return x => set.has(x.id); };
+// thịt, cá, tôm, cua, sữa, lúa, rau củ, gia vị… (không dùng đột phá)
+// + đồ chế biến 110xxx (xúc xích, phô mai, bơ, mứt, mật ong…) → vào nhóm Món ăn
+const INGR_IDS = has(100061, 100064, 100086, 100087, 100094, 100095, 100097, 100084, 100093, 100073, 100078, 100062, 100017, 100092, 100100,
+  100079, 100080, 100076, 100018, 100013, 100014, 100075, 100077, 100089, 100088, 100091, 100098, 100099, 100096, 101211, 101243, 101278);
+const INGR = x => r(x.id, 110000, 110999) || INGR_IDS(x);
 export const ITEM_GROUPS = {
   1: [
     { id: 'hide', test: x => (r(x.id, 1000, 4999) && !isStella(x)) || (r(x.id, 6000, 6999) && isStella(x)) },  // 6xxx = Chòm sao trùng
@@ -71,18 +76,19 @@ export const ITEM_GROUPS = {
     // sách EXP, đá đột phá, sách thiên phú, nguyên liệu boss thế giới/boss tuần
     { id: 'char', label: 'Nâng cấp nhân vật', test: x => r(x.id, 104001, 104009) || [1041, 1042, 1043].includes(Math.floor(x.id / 100)) || K(x.id) === 113 },
     // quặng tinh luyện + nguyên liệu bí cảnh vũ khí
-    // + phôi rèn Northlander (Bắc Lục) 101106-101110
-    { id: 'weapon', label: 'Nâng cấp vũ khí', test: x => r(x.id, 104010, 104019) || K(x.id) === 114 || r(x.id, 101106, 101110) },
+    // + phôi rèn Bắc Lục / Trung Địa / Biên Giới 101101-101120 + quặng rèn 101001-101010
+    { id: 'weapon', label: 'Nâng cấp vũ khí', test: x => r(x.id, 104010, 104019) || K(x.id) === 114 || r(x.id, 101101, 101199) || r(x.id, 101001, 101010) },
     { id: 'relicup', label: 'Nâng cấp thánh di vật', test: x => K(x.id) === 105 },
     { id: 'drop', label: 'Rơi từ quái (dùng chung)', test: x => K(x.id) === 112 },
     { id: 'cons', label: 'Chòm sao (cung mệnh)', test: isStella },
     { id: 'wood', label: 'Gỗ', test: x => r(x.id, 101300, 101399) },
-    { id: 'local', label: 'Đặc sản (đột phá nhân vật)', test: x => x.materialType === 2 },
+    { id: 'fish', label: 'Cá', test: x => r(x.id, 131000, 131999) },
+    { id: 'local', label: 'Đặc sản (đột phá nhân vật)', test: x => x.materialType === 2 && !INGR(x) },
     { id: 'explore', label: 'Thần đồng & chìa khoá', test: has(107001, 107003, 107006, 107007, 107008, 107010, 107011, 107014, 107016, 107017, 107018, 107023, 107025, 107026, 107027, 107028, 107029, 107030, 107031, 107032, 107035, 107036, 107037) },
     { id: 'currency', label: 'Tiền sự kiện & điểm', test: x => x.id < 1000 || r(x.id, 107000, 107999) },
     { id: 'furniture', label: 'Nội thất Ấm Trần Ca', test: x => x.itemType === 4 || r(x.id, 350000, 399999) },
     { id: 'quest', label: 'Nhiệm vụ', test: x => x.materialType === 3 },
-    { id: 'food', label: 'Món ăn & thuốc', test: x => x.materialType === 1 || [108, 111, 132].includes(K(x.id)) || r(x.id, 101700, 101799) || has(100001, 100002, 101230, 120403, 121374, 121744)(x) },
+    { id: 'food', label: 'Món ăn, nguyên liệu & thuốc', test: x => x.materialType === 1 || INGR(x) || [108, 111, 132].includes(K(x.id)) || r(x.id, 101700, 101799) || has(100001, 100002, 101230, 120403, 121374, 121744)(x) },
     { id: 'recipe', label: 'Công thức & bản vẽ', test: x => [109, 221, 222].includes(K(x.id)) },
     { id: 'gift', label: 'Gói quà & rương', test: x => r(x.id, 115000, 118999) },
     { id: 'gadget', label: 'Tiện ích', test: x => r(x.id, 220000, 220999) },

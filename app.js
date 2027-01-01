@@ -105,10 +105,11 @@ async function refresh() {
   const cat = CATS[state.game].find(c => c.id === state.cat);
   $('q').parentElement.hidden = cat.id === 'cmd' || cat.id === 'fly';
   $('filters').innerHTML = ''; $('grid').innerHTML = ''; $('count').textContent = 'Đang tải…';
+  // đổi tab là huỷ lượt tải cũ + xoá danh sách cũ (không thì cuộn xuống lại chèn thẻ của tab trước)
+  const token = refresh.token = Symbol(); state.list = []; state.shown = 0;
   if (cat.id === 'cmd') return renderCommands();
   if (cat.id === 'team') return renderTeams();
-  if (cat.id === 'fly') { $('count').textContent = ''; const { renderFly } = await import('./fly.js'); return renderFly($('grid'), { esc, enqueue, enqueueMove, game: state.game, mini: MINI }); }
-  const token = fkey() + state.lang; refresh.token = token;
+  if (cat.id === 'fly') { $('count').textContent = ''; const { renderFly } = await import('./fly.js'); if (refresh.token !== token) return; return renderFly($('grid'), { esc, enqueue, enqueueMove, game: state.game, mini: MINI }); }
   try {
     let d = await getData(state.game, cat.type);
     if (refresh.token !== token) return;
@@ -527,9 +528,9 @@ function teamPicks(t, own) {
 let teamCtx = null;
 async function renderTeams() {
   const g = state.game, f = F(), q = norm($('q').value.trim());
-  const token = 'team' + g + state.lang; renderTeams.token = token;
+  const token = Symbol(), tk = refresh.token; renderTeams.token = token;
   let d; try { d = await teamData(g); } catch (e) { $('count').innerHTML = `<span class="err">Lỗi tải dữ liệu: ${esc(e.message)}</span>`; return; }
-  if (renderTeams.token !== token || state.cat !== 'team' || state.game !== g) return;
+  if (renderTeams.token !== token || refresh.token !== tk || state.cat !== 'team' || state.game !== g) return;
   const own = ownedSet(g), { teams, byId } = d;
   const nm = id => byId.get(id)?.name || id;
   const rows = teams.map(t => { const picks = teamPicks(t, own); return { t, picks, miss: picks.filter(p => !p.owned).length }; });
@@ -610,9 +611,10 @@ async function openOwnedPicker() {
 // ============ tab "Lệnh khác" ============
 async function renderCommands() {
   $('count').textContent = '';
-  const g = state.game;
+  const g = state.game, tk = refresh.token;
   try {
     const cmds = await getCommands(g);
+    if (refresh.token !== tk) return;
     const ch = state.chars[g];
     $('grid').innerHTML = `<div style="grid-column:1/-1">
       <div class="dim">Bộ lệnh: <b>${esc(ch?.server?.title || (g === 1 ? 'Grasscutter (mặc định)' : 'LunarCore'))}</b> · ${cmds.length} lệnh. Bấm vào lệnh để mở form.</div>
